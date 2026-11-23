@@ -26,7 +26,7 @@
 - **공간 원본은 VWorld** · 서울역KTX `S202103` · 대전역KTX `S201801` 3D Tiles를 실시간 로딩
 - **현장 현행화** · 사진 파사드 교체·매장 이전·부스 철거 등 현장 변경을 삼각형 단위 셰이더와 피처 레벨 숨김으로 반영
 - **세 이용자, 세 화면** · 같은 공간 위에 철도이용객·사업자·철도기관 각각이 필요한 답을 보여줌
-- **공개 편집기** · 46개 역에 동일한 편집 스키마를 적용하는 독립 도구 ([ya-nerd-station](https://github.com/Kminer2053/ya-nerd-station))
+- **공개 편집기** · 46개 역에 동일한 편집 스키마를 적용하는 독립 도구 ([통합 저장소의 Toolkit](https://github.com/Kminer2053/yanerdstation/tree/main/toolkit))
 
 ---
 
