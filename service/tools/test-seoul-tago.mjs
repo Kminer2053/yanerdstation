@@ -61,11 +61,20 @@ try{
  assert.equal(ref.trains[0].basis,'2026-12-21');
  assert(ref.referenceOnly&&ref.trains.every(t=>t.referenceOnly));
  assert.equal((await seoulSchedule({},at('2026-12-20T12:00:00'))).referenceOnly,false);
- const written=[];
- globalThis.document={createElement:()=>({getContext:()=>({fillText:s=>written.push(s),createLinearGradient:()=>({addColorStop(){}}),fillRect(){}})})};
- const face=scheduleCanvas(opening);
+ const written=[],pictures=[],slots=[];
+ globalThis.document={createElement:()=>({getContext:()=>({fillText:s=>written.push(s),fillRect(){},
+   drawImage:(...args)=>pictures.push(args),roundRect:(...args)=>slots.push(args),
+   save(){},restore(){},beginPath(){},clip(){}})})};
+ const background={width:1800,height:522};
+ const face=scheduleCanvas(opening,background);
+ assert.deepEqual(pictures[0],[background,0,0,1800,522]);
+ assert(pictures.slice(1).every(args=>args.at(-3)+args.at(-1)<484),'출입구 안내 띠는 원본을 유지한다');
+ assert.equal(slots.length,10);
+ assert(slots.every(([x,y,w,h])=>x>0&&x+w<=1800&&y>=225&&y+h<484));
+ assert(written.includes('현재시간')&&written.includes('12/20')&&written.includes('일요일'));
+ assert(written.includes('방면')&&written.includes('역 안내')&&!written.includes('승차 중'));
  assert.equal(face.width,1800);assert.equal(face.height,522);
- assert(written.includes('실시간 아님')&&written.includes('진주')&&written.includes('포항'));
+ assert(written.some(s=>s.includes('실시간 아님'))&&written.includes('진주')&&written.includes('포항'));
  assert(!written.some(s=>s==='타는 곳 미정'||s==='승차 중'));
  scheduleCanvas(plannedDepartures(ref,at('2026-12-22T08:00:00')));
  assert(written.some(s=>s.includes('참고 시간표 · 2026.12.21 기준')));

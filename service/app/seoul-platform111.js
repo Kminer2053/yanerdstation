@@ -117,8 +117,9 @@ export async function createPlatform111(C,viewer,site){
     viewer.scene.requestRender();
   }
   const board=records.find(r=>r.surface===config.tids);
+  let photo;
   if(board.fallback!==board.surface.image){
-    const photo=new Image();
+    photo=new Image();
     photo.onload=()=>{
       if(disposed)return;
       board.fallback=photo;
@@ -129,7 +130,7 @@ export async function createPlatform111(C,viewer,site){
   const stop=connectDepartures(canvas=>{
     activeBoard=canvas;
     setImage(board,board.approved||null);
-  });
+  },photo);
   return {source,collection,
     setVisible(show){
       if(disposed)return;

@@ -68,7 +68,7 @@ export async function createCommonsScreens(scene,hall,onChange){
       base.map=live||photo;
       if(panel.material.uniforms?.imageMap)panel.material.uniforms.imageMap.value=base.map;
       previous?.dispose();onChange?.();
-    });
+    },photo.image);
     return {
       meshes,
       setVisibility(floor){
