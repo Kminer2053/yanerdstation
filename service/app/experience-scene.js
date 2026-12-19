@@ -307,7 +307,7 @@ export function createExperienceScene(C,viewer,hooks){
     let moved=false;
     if(mode==='explore'&&!document.hidden)stepFree(dt);else if(mode==='bird'&&!document.hidden)moved=stepBird(dt);
     crowd.tick(dt,time,raw);
-    markerClock+=raw;if(markerClock>200){markerClock=0;markers.update(mode,renderedFloors());moved=true;}
+    markerClock+=raw;if(markerClock>200){markerClock=0;markers.update(mode,hooks.markerFloors?.() ?? renderedFloors());moved=true;}
     if(playing||crowd.active||mode==='explore'||moved)viewer.scene.requestRender();requestAnimationFrame(animate);
   }
   const keydown=e=>{
@@ -352,6 +352,10 @@ export function createExperienceScene(C,viewer,hooks){
     else if(d.action==='markers'){markers.setEnabled(d.enabled);markerClock=1e9;}
     else if(d.action==='manager-overlay'){const floors=Array.isArray(d.floors)?d.floors.filter(f=>['B7','B6','B3','B2','B1','1F','2F','3F','4F','RF'].includes(f)):[];if(floors.length){visibleFloors=[...new Set(floors)];hooks.showFloors(visibleFloors);}managerOverlay.show(d);}
     else if(d.action==='manager-overlay-clear')managerOverlay.clear();
+    else if(d.action==='hall-pair' && typeof d.enabled==='boolean'){
+      hooks.setPaired?.(d.enabled);
+      crowd.refresh();markerClock=1e9;viewer.scene.requestRender();
+    }
     else if(d.action==='floors'){
       // Manager overview floor choice: one floor (normal colours) or several (translucent stack).
       const floors=(Array.isArray(d.floors)?d.floors:[]).filter(f=>['B7','B6','B3','B2','B1','1F','2F','3F','4F','RF'].includes(f));

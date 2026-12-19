@@ -15,7 +15,7 @@ if(!root)throw Error('촬영 원본 디렉터리를 지정하세요.');
 const images=new Map();
 const dir='public/assets/seoul-platform111/';
 const zone='public/assets/seoul-information-zone/';
-async function project(output,width,height,panels) {
+async function project(output,width,height,panels,portrait=false) {
  const pixels=Buffer.alloc(width*height*3);
  let left=0;
  for(const [id,right,quad] of panels){
@@ -38,6 +38,7 @@ async function project(output,width,height,panels) {
  }
  if(left!==width)throw Error('표시 면 누락');
  const image=sharp(pixels,{raw:{width,height,channels:3}});
+ if(portrait)image.rotate(90);
  if(output.endsWith('.webp'))await image.webp({quality:94,effort:6,smartSubsample:true}).toFile(output);
  else await image.png().toFile(output);
 }
@@ -66,3 +67,10 @@ await single('public/assets/commons/fourcut-photos/platform111.webp',900,1200,61
 // the border before the next cropped title. Do not repeat those pixels.
 await single(dir+'side-panel.webp',750,250,6171,[[3087,1016],[3723,1167],[3639,1513],[3056,1216]]);
 await single(dir+'upper-gate.webp',480,160,6171,[[3407,469],[3862,471],[3800,633],[3361,628]]);
+// Only the two visitor-facing panels. Exclude the two QR codes, bystanders
+// and the attendant. Assemble the text panel and lower artwork in portrait.
+await project(dir+'side-korail.webp',216,80,[
+ [6142,91,[[1816,941],[1816,1030],[1729,1030],[1729,941]]],
+ [6142,216,[[1816,1087],[1815,1218],[1735,1218],[1735,1087]]]
+],true);
+await single(dir+'side-help.webp',44,42,6171,[[73,1376],[110,1374],[117,1414],[80,1415]]);

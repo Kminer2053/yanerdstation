@@ -1,12 +1,13 @@
 import {emptyGame,cleanGame,applyGameAction,nearGamePlace,ITEMS,GAME_STAMPS} from './commons-game-core.js';
-import {AVATAR_IDS,DEFAULT_AVATAR_ID} from './commons-avatar-styles.js';
+import {baseTraveler,validTraveler,DEFAULT_AVATAR_ID} from './commons-avatar-styles.js';
+import {createWardrobe} from './commons-wardrobe.js';
 import {createPhotoStudio} from './commons-photo-studio.js';
 import {createJourneyScope} from './commons-journey-scope.js';
 import {destinationModeLabel} from './commons-navigation.js';
 const CHARACTERS=[['child-boy','꼬마 소년','가벼운 첫걸음'],['child-girl','꼬마 소녀','발견하는 즐거움'],['adult-man','청년 여행자','오늘은 조금 느리게'],['adult-woman','여성 여행자','설렘을 가방에'],['elder-man','할아버지','여유로운 서울 나들이'],['elder-woman','할머니','함께 남기는 추억']];
 const MISSIONS=[['briefing','staff-center','01','안내센터에서 출발','역무원에게 오늘의 여행을 안내받아요.'],['rail-block','rail-block','02','손안의 작은 철도','TRAIN MATES에서 철도블럭을 받아요.'],['photo-hanjeongseon','photo-hanjeongseon','03','한정선 앞, 한 컷','철도블럭을 들고 인증샷을 찍어요.'],['photo-stairs','photo-stairs','04','계단 앞의 여행자','선상통로 계단에서도 블럭과 한 컷.'],['storyway','storyway-center','05','여행의 작은 간식','스토리웨이에서 구운란사이를 만나요.'],['fourcuts','fourcuts','06','네컷사진 찍기','서울 명소 프레임에 캐릭터나 셀카를 담아요.']];
 const $=id=>document.getElementById(id);
-export function rememberedCharacter(storage=globalThis.localStorage){try{const id=storage?.getItem('station-one-character');return AVATAR_IDS.includes(id)?id:DEFAULT_AVATAR_ID;}catch{return DEFAULT_AVATAR_ID;}}
+export function rememberedCharacter(storage=globalThis.localStorage){try{const id=storage?.getItem('station-one-character');return validTraveler(id)?id:DEFAULT_AVATAR_ID;}catch{return DEFAULT_AVATAR_ID;}}
 const artwork=(id,productImage)=>{const div=document.createElement('div');div.className='item-art '+id;if(id==='storyway-set'&&productImage){const img=document.createElement('img');img.src=productImage;img.alt='코레일유통 구운란사이';div.append(img);}else if(id==='rail-block'){div.innerHTML='<span class="toy-engine"><i></i><b>TRAIN</b></span><span class="toy-rail"></span>';}else div.innerHTML='<span class="egg-pack"><i></i><i></i></span><span class="soda-can">칠성<br><b>사이다</b></span>';return div;};
 function characterButton(id,name,note,onChoose){const b=document.createElement('button');b.type='button';b.dataset.character=id;b.className='character-card';b.setAttribute('aria-label',name+' 선택');b.innerHTML='<span class="mini-avatar '+id+'" aria-hidden="true"><i class="mini-hair"></i><i class="mini-head"></i><i class="mini-body"></i><i class="mini-arm left"></i><i class="mini-arm right"></i><i class="mini-leg left"></i><i class="mini-leg right"></i><i class="mini-case"></i></span>';const label=document.createElement('b'),small=document.createElement('small');label.textContent=name;small.textContent=note;b.append(label,small);b.addEventListener('click',()=>onChoose(id));return b;}
 export function createAdventureUI({self,places,indexes,presence,world,clearInput,goTo,onNotice,getDestinationMode=()=> 'walk',productImage='',storage=globalThis.sessionStorage}){
@@ -14,8 +15,12 @@ export function createAdventureUI({self,places,indexes,presence,world,clearInput
  try{solo=cleanGame(storage?.getItem('station-one-solo-passport'));}catch{}state=solo;
  const save=()=>{try{storage?.setItem('station-one-solo-passport',JSON.stringify(solo));}catch{}};
  function equipVisual(){self.heldItem=state.heldItem;world.invalidate();}
- function chooseCharacter(id){if(!AVATAR_IDS.includes(id))return;self.character=id;try{localStorage.setItem('station-one-character',id);}catch{}for(const b of document.querySelectorAll('[data-character]'))b.setAttribute('aria-pressed',String(b.dataset.character===id));$('character-name').textContent=CHARACTERS.find(c=>c[0]===id)?.[1]||'나의 여행자';world.invalidate();}
- for(const container of [$('welcome-characters'),$('traveller-characters')])for(const c of CHARACTERS)container.append(characterButton(...c,chooseCharacter));chooseCharacter(self.character);
+ function chooseCharacter(id){if(!validTraveler(id))return;self.character=id;try{localStorage.setItem('station-one-character',id);}catch{}for(const b of document.querySelectorAll('[data-character]'))b.setAttribute('aria-pressed',String(b.dataset.character===baseTraveler(id)));$('character-name').textContent=CHARACTERS.find(c=>c[0]===baseTraveler(id))?.[1]||'나의 여행자';world.invalidate();}
+ const wardrobe=createWardrobe(CHARACTERS,self,chooseCharacter,clearInput);
+ for(const container of [$('welcome-characters'),$('traveller-characters')]){
+  for(const c of CHARACTERS)container.append(characterButton(...c,id=>chooseCharacter(wardrobe.saved(id))));
+ }
+ chooseCharacter(self.character);wardrobe.portraits();
  const closePanels=()=>{for(const id of ['passport-panel','bag-panel','facility-panel','facility-info'])$(id).hidden=true;};
  function panel(id){clearInput();const opening=$(id).hidden;closePanels();$(id).hidden=!opening;render();}
  function render(){
@@ -71,6 +76,6 @@ export function createAdventureUI({self,places,indexes,presence,world,clearInput
   receive(raw){if(!connected||disposed)return;state=cleanGame(raw);render();},
   refreshDestinationMode:render,
   getState:()=>structuredClone(state),
-  dispose(){disposed=true;photos.dispose();window.removeEventListener('keydown',key);},
+  dispose(){disposed=true;wardrobe.dispose();photos.dispose();window.removeEventListener('keydown',key);},
  };
 }

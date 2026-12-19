@@ -1,3 +1,4 @@
+import {dressTraveler,avatarStyle} from '../src/commons-avatar-styles.js';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -64,6 +65,18 @@ try{
  seed(a,place('photo-stairs'));await game(a,'photo','photo-stairs',1);seed(a,place('staff-corridor'));const complete=await game(a,'greet','staff-corridor');assert.deepEqual([...complete.game.stamps].sort(),[...GAME_STAMPS].sort());assert.equal(complete.game.heldItem,'rail-block');
  const observer=await check(await request('join',{room:a.room,color:2}),201);assert.equal(observer.character,DEFAULT_AVATAR_ID);assert.equal(observer.peers.find(p=>p.id===a.id).heldItem,'rail-block');assert.equal(observer.peers.find(p=>p.id===a.id).character,'adult-man');assert.deepEqual(observer.game.inventory,[]);
  now+=1300;await check(await request('sync',{...payload(a),id:observer.id},a.token),401);await check(await request('sync',payload(a),a.token,{origin:'https://evil.test'}),403);await check(await request('sync',payload(a,{character:'staff'}),a.token),400);await check(await request('sync',payload(a,{npcRole:'staff'}),a.token),400);
+ const look=dressTraveler('adult-woman',{hat:3,scarf:2,glasses:2,carry:3,coat:7});
+ const guest=await check(await request('join',{room:a.room,color:1,character:look}),201);
+ assert.equal(guest.character,look);
+ const remoteStyle=(await sync(observer)).peers.find(p=>p.id===guest.id);
+ assert.equal(remoteStyle.character,look);
+ assert.equal(avatarStyle(remoteStyle).hat,'beanie');
+ assert.equal(avatarStyle(remoteStyle).backpack,true);
+ const changed=dressTraveler('child-boy',{hat:2,carry:2});
+ assert.equal((await sync(guest,{character:changed})).character,changed);
+ assert.equal((await sync(observer)).peers.find(p=>p.id===guest.id).character,changed);
+ await sync(guest,{character:'adult-woman~1fffffffffffffff'},400);
+ await sync(guest,{character:look+'x'},400);
  const beforeExpiry=JSON.stringify(stored(a));sqlite.prepare('UPDATE commons_rooms SET expires_at=? WHERE id=?').run(now,a.room);await check(await request('sync',payload(a,{game:action('claim','rail-block')}),a.token),410);assert.equal(JSON.stringify(stored(a)),beforeExpiry);await check(await request('leave',{room:a.room,id:a.id},a.token));
  now+=5001;const idle=await check(await request('join',{color:0}),201);now+=20_000;await check(await request('sync',payload(idle,{game:action('claim','rail-block')}),idle.token),410);assert.equal(row(idle).seq,0);
  now+=5001;const old=await check(await request('join',{color:0}),201);sqlite.prepare("UPDATE commons_rooms SET scene_version='old-protocol' WHERE id=?").run(old.room);now+=1300;await check(await request('sync',payload(old),old.token),409);await check(await request('join',{room:old.room,color:1}),409);

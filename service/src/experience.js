@@ -1,3 +1,4 @@
+import {createFloorViewControl} from '../app/seoul-floor-view.js';
 import './experience.css';
 import './experience-expanded.css';
 import {esc,int,group,sum,routeInstructions,skyForHour} from './experience-core.js';
@@ -31,6 +32,20 @@ const cache=new Map(),controller={from:null,to:null};
 const load=async url=>{const response=await fetch(url,{cache:url.startsWith('/api/')?'no-store':'default'});const data=await response.json();if(!response.ok)throw Error(data.error||'자료 연결 실패');return data};
 function notify(text){$('#toast').textContent=text;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),4500)}
 function post(data){if(sceneReady)$('#scene').contentWindow.postMessage({type:'station-one:experience',...data},location.origin)}
+let preferPaired = q.get('depth') !== 'single';
+let hallView = {available:false, active:false};
+const displayFloorView = createFloorViewControl($('#mapStatus'), paired => {
+  preferPaired = paired;
+  syncFloorView();
+});
+function refreshFloorControl() {
+  displayFloorView({active:hallView.active,
+    available:sceneReady && role==='visitor' && mapSource!=='schematic' && hallView.available});
+}
+function syncFloorView() {
+  refreshFloorControl();
+  if (mapSource!=='schematic') post({action:'hall-pair',enabled:role==='visitor' && preferPaired});
+}
 $('.finder').insertAdjacentHTML('beforeend','<section class="route-picker"><button id="routeToggle" aria-expanded="true">경로 미리보기 <span>출발 → 도착</span></button><div id="routeForm"><label>출발<select id="from"></select></label><label>도착<select id="to"></select></label><button id="findRoute" class="primary">경로 확인</button><p class="muted">위치를 직접 선택합니다. 실시간 측위·운행 통제는 반영하지 않습니다.</p><div id="routeSummary"></div></div></section>');
 $('.map-column').insertAdjacentHTML('afterbegin','<div class="experience-toolbar"><div class="mode-switch" aria-label="지도 표현"><button data-mode="overview" aria-pressed="true">공간 조망</button><button data-mode="flow" aria-pressed="false">유동 흐름</button><button data-mode="walk" aria-pressed="false">따라 걷기</button><button data-mode="explore" aria-pressed="false">자유 탐색</button></div><div class="map-options"><label><input id="people" type="checkbox" checked> 사람</label><select id="flowStyle" aria-label="흐름 표현"><option value="arrows">화살표</option><option value="dots">점</option><option value="mist">안개</option></select><select id="environment" aria-label="조명 환경"><option value="auto">실내·야외 자동</option><option value="indoor">실내 조명</option><option value="outdoor">야외 하늘</option></select><button id="cameraToggle" aria-pressed="false">카메라 비교</button></div></div>');
 $('.map-stage').insertAdjacentHTML('beforeend','<section id="cameraPanel" class="camera-panel" hidden><div class="camera-title">실제 카메라 <button id="cameraClose" aria-label="카메라 끄기">×</button></div><video id="cameraVideo" autoplay muted playsinline></video><p id="cameraStatus">카메라는 직접 켜야 합니다. 영상은 저장하지 않습니다.</p></section><button id="walkCta" class="walk-cta" hidden>▶ 1인칭 따라걷기</button><div id="walkControls" hidden><button id="playWalk">일시정지</button><label>진행<input id="walkProgress" type="range" min="0" max="1" step=".001" value="0"></label><select id="walkSpeed" aria-label="보행 속도"><option value=".8">천천히</option><option value="1.2">천천히 걷기</option><option value="2.4" selected>기본 · 빠른 걷기</option><option value="3.6">빠른 미리보기</option></select><span id="walkState"></span><button id="walkCamera">카메라 비교</button><button id="exitWalk">조망으로</button></div><div id="touchControls" hidden><span>화면 끌어 둘러보기 · 버튼으로 걷기</span><div><button data-key="ArrowLeft" aria-label="왼쪽 보기">↶</button><button data-key="KeyW" aria-label="앞으로">↑</button><button data-key="ArrowRight" aria-label="오른쪽 보기">↷</button></div><div><button data-key="KeyA" aria-label="왼쪽 이동">←</button><button data-key="KeyS" aria-label="뒤로">↓</button><button data-key="KeyD" aria-label="오른쪽 이동">→</button></div><div id="rideChoices"></div></div>');
@@ -115,6 +130,7 @@ function focus(f){
   post({action:'overview'});setModeUI('overview');$('#scene').contentWindow.postMessage({type:'station-one:catalog-focus',requestId:Date.now(),focus:{floor:f.floor,longitude:p.lon,latitude:p.lat,height:p.height,label:f.name,imageId:f.source_id,...p.focus,sourceKind:p.focus?.sourceKind||'catalog'}},location.origin);
 }
 function roleView(){
+  syncFloorView();
   journey.roleChanged(role);
   document.body.dataset.role=role;document.querySelectorAll('[data-role]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.role===role)));
   $('#viewTitle').textContent=role==='visitor'?'서울역, 어디로 가세요?':role==='business'?'공간을 보고, 기회를 찾다':'현장과 운영을 한눈에';
@@ -176,8 +192,8 @@ $('#facilityList').addEventListener('change',e=>{const id=e.target.dataset.compa
 for(const s of ['#search','#floor','#category'])$(s).addEventListener('input',renderList);
 $('#audiences').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(b&&catalog){role=b.dataset.role;roleView()}});
 $('.experience-toolbar').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)switchMode(b.dataset.mode)});
-$('#reconnect').onclick=()=>{ready=sceneReady=false;mapSource='live';camera.stop();const u=new URL($('#scene').src);u.searchParams.delete('map');$('#scene').src=u.href;$('#sceneQuality').hidden=true;$('#simpleMap').hidden=true;$('#mapStatus').textContent='원본 지도 다시 연결 중'};
-$('#simpleMap').onclick=()=>{ready=sceneReady=false;camera.stop();mapSource='schematic';const u=new URL($('#scene').src);u.searchParams.set('map','schematic');$('#scene').src=u.href;$('#sceneQuality').hidden=false;$('#simpleMap').hidden=true;$('#mapStatus').textContent='간략 경로도 연결 중'};
+$('#reconnect').onclick=()=>{ready=sceneReady=false;mapSource='live';refreshFloorControl();camera.stop();const u=new URL($('#scene').src);u.searchParams.delete('map');$('#scene').src=u.href;$('#sceneQuality').hidden=true;$('#simpleMap').hidden=true;$('#mapStatus').textContent='원본 지도 다시 연결 중'};
+$('#simpleMap').onclick=()=>{ready=sceneReady=false;camera.stop();mapSource='schematic';refreshFloorControl();const u=new URL($('#scene').src);u.searchParams.set('map','schematic');$('#scene').src=u.href;$('#sceneQuality').hidden=false;$('#simpleMap').hidden=true;$('#mapStatus').textContent='간략 경로도 연결 중'};
 $('#routeToggle').onclick=()=>{$('#routeForm').hidden=!$('#routeForm').hidden;$('#routeToggle').setAttribute('aria-expanded',String(!$('#routeForm').hidden))};
 $('#findRoute').onclick=findRoute;
 $('#routeSummary').onclick=e=>{const b=e.target.closest('[data-instruction]');if(!b||!route)return;const instruction=routeInstructions(route)[+b.dataset.instruction];post({action:'focus',point:instruction.point,floor:instruction.floor||instruction.from})};
@@ -228,12 +244,16 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(
 $('#analytics').addEventListener('input',e=>{if(['fixedCost','variableCost'].includes(e.target.id))updateBreakEven($('#analytics'))});
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==$('#scene').contentWindow)return;const d=e.data;
+  if(d?.type==='station-one:floor-view'){
+    hallView={available:d.available===true, active:d.active===true};
+    refreshFloorControl();
+  }
   if(d?.type==='station-one:catalog-map-ready'&&d.vworldReady){ready=true;mapSource=d.source||mapSource;$('#mapStatus').textContent=mapSource==='schematic'?'간략 경로도 · 건축 모델 미연결':'3D 지도 연결됨';$('.map-footnote').hidden=mapSource==='schematic';}
   if(d?.type==='station-one:catalog-map-error'){$('#mapStatus').textContent='원본 지도 연결 실패 · '+(d.stage==='metadata'?'서버 응답 없음':d.stage);$('#simpleMap').hidden=false;}
   if(d?.type==='station-one:catalog-focus-applied')$('#mapStatus').textContent='시설 정면 보기';
   if(d?.type==='station-one:route-review-applied')$('#mapStatus').textContent=d.ok?'선택 위치 표시됨':'좌표 확인 필요';
   if(d?.type==='station-one:experience-state'){
-    if(d.ready){sceneReady=true;sendFacilities();post({action:'people',enabled:peopleOn()});post({action:'speed',value:+$('#walkSpeed').value});updateTime();if(role==='visitor'){if(route)post({action:'route',route});if(selected)focus(selected);}else{sendFlow(true);audiences.refresh(true);if(role==='manager'){audiences.managerRedraw();if(audiences.tab==='overview')managerOverview(true);}}}
+    if(d.ready){sceneReady=true;syncFloorView();sendFacilities();post({action:'people',enabled:peopleOn()});post({action:'speed',value:+$('#walkSpeed').value});updateTime();if(role==='visitor'){if(route)post({action:'route',route});if(selected)focus(selected);}else{sendFlow(true);audiences.refresh(true);if(role==='manager'){audiences.managerRedraw();if(audiences.tab==='overview')managerOverview(true);}}}
     if(d.view&&d.viewKey)audiences.saveView(d.viewKey,d.view);
     if(d.error)notify(d.error);if(d.notice)notify(d.notice);
     if(d.activeFloor&&role==='visitor')$('#mapTitle').textContent='서울역 · '+d.activeFloor;
@@ -264,7 +284,7 @@ async function start(){
     journey.initialize({skipDeparturePrompt:linkedExploration.pending});facilityItems=openWorld.initialize();sendFacilities();roleView();mobileNavigation=createMobileNavigation({onExplore:()=>journey.setTab('explore')});updateTime();explorationInitialized=true;enterLinkedExploration();
   }catch(e){$('#listCount').innerHTML=esc(e.message)+' <button id="retryData">자료 다시 연결</button>';$('#retryData').onclick=start;}
 }
-function loadVisibleScene(){if(role!=='visitor'&&matchMedia('(max-width:1023px)').matches)return;const frame=$('#scene');if(frame.dataset.started)return;frame.dataset.started='true';frame.src='/app/?site=S202103&embed=catalog&floor=2F&pointReview=1&experience=1'+(q.get('scene')==='local'?'&scene=local':'');}
+function loadVisibleScene(){if(role!=='visitor'&&matchMedia('(max-width:1023px)').matches)return;const frame=$('#scene');if(frame.dataset.started)return;frame.dataset.started='true';frame.src='/app/?site=S202103&embed=catalog&floor=2F&pointReview=1&experience=1'+(role==='visitor'&&preferPaired?'&depth=paired':'')+(q.get('scene')==='local'?'&scene=local':'');}
 matchMedia('(max-width:1023px)').addEventListener('change',loadVisibleScene);
 loadVisibleScene();
 start();

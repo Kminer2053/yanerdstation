@@ -20,3 +20,24 @@ dialog{border:1px solid #b8cfca;border-radius:15px;padding:0;max-width:760px;wid
 @media(min-width:1600px){.route-picker{margin:0 -30px}}
 @media(max-width:1100px){.experience-toolbar{padding:8px 12px}.mode-switch button{padding:6px 8px}.map-options{gap:4px}.detail{padding:17px 18px}.analytics-grid{grid-template-columns:1fr}.kpi{padding:16px}.kpi strong{font-size:24px}.timebar{gap:10px;padding:10px 15px}.welcome-facts{gap:20px}.welcome-facts strong{font-size:24px}.route-picker{margin:0 -18px}}
 @media(max-width:650px){body[data-role=visitor][data-visitor-tab=explore] .finder{display:none}body[data-role=visitor][data-visitor-tab=explore] .mobile-jumps{display:none}.visitor-tabs button{font-size:12px;min-height:38px;padding:7px 4px}.route-picker{max-height:none}.finder .facility-list{flex:none;max-height:210px}#routeForm{padding:0 18px 16px}.route-picker>button{padding:12px 18px}.experience-toolbar{gap:8px;padding:10px 12px}.mode-switch{width:100%;justify-content:space-between}.mode-switch button{flex:1;min-height:40px}.map-options{width:100%;justify-content:space-between}.map-options select,.map-options button{min-height:40px;font-size:11px}.map-stage,body:not([data-role=visitor]) .map-stage{height:380px;min-height:380px;flex:none}.map-column{min-height:0}.timebar{gap:10px}.timebar>label:first-child{order:0}.timebar #hourCount{order:1;margin-left:auto}.timebar #methodButton{order:2}.timebar #timePlay{order:3}.timebar .hour-input{order:4;flex:1;min-width:220px}.detail{max-height:none;display:flex;padding:20px 18px;gap:18px}.facility-copy{flex-basis:100%}.detail .facts{min-width:100%;grid-template-columns:1fr 1fr}.products{flex-basis:100%}.welcome-facts{width:100%;justify-content:space-between;margin:0}.welcome-facts strong{font-size:30px}.map-stage.comparing{display:flex;flex-direction:column}.map-stage.comparing iframe{flex:1 1 0;height:auto;min-height:0}.camera-panel{border-left:0;border-top:2px solid #52c4ad;box-sizing:content-box;flex:none;width:100%;aspect-ratio:var(--camera-aspect,4/3);max-height:50%}.camera-panel video{object-fit:cover}.camera-title{top:6px;left:10px;right:8px}.camera-panel p{bottom:6px;left:8px;right:8px;padding:5px 8px}.map-stage.comparing .map-footnote{bottom:calc(var(--camera-h,50%) + 6px);max-width:90%}.map-stage.comparing #crowdStatus{bottom:calc(var(--camera-h,50%) + 38px)}.map-stage.comparing .walk-cta{bottom:calc(var(--camera-h,50%) + 54px)}#walkControls{left:8px;right:8px;gap:6px;padding:8px;flex-wrap:wrap;bottom:34px}#walkState{font-size:9px}.map-stage.comparing #walkControls{bottom:calc(var(--camera-h,50%) + 86px)}#touchControls{right:9px;bottom:34px}#touchControls button{min-height:44px;min-width:44px}.map-stage.comparing #touchControls{bottom:calc(var(--camera-h,50%) + 86px)}#analytics{padding:18px 14px 28px}.kpis{gap:7px}.kpi{padding:13px 10px}.kpi small{font-size:9px;min-height:26px;margin-bottom:6px}.kpi strong{font-size:20px}.kpi span{font-size:8px}.analytics-grid{gap:12px}.chart-card,.analysis-card{padding:17px}.hour-chart{height:125px;gap:2px}.analytics-intro{display:block}.manager-links a{font-size:11px;padding:12px}.calculator{gap:10px}#methods{padding:12px 18px 23px}}
+
+/* Retain a single selected floor for directions while showing both hall levels. */
+.map-heading .floor-view-choice:not([hidden]) {
+  display:flex; flex:none; gap:2px; padding:3px; border:1px solid #b6cec9;
+  border-radius:10px; background:#e9f2f0;
+}
+.map-heading .floor-view-choice button {
+  background:transparent; border:0; color:#2b514c; padding:6px 11px;
+  min-height:32px; font-size:13px; font-weight:700; white-space:nowrap;
+  border-radius:7px; cursor:pointer;
+}
+.map-heading .floor-view-choice button[aria-pressed=true] { color:white; background:#066a62; }
+.map-heading:has(.floor-view-choice:not([hidden])) > div:first-child { min-width:0; }
+.map-heading:has(.floor-view-choice:not([hidden])) #mapTitle {
+  display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+}
+@media(max-width:1023px) {
+  .map-heading .floor-view-choice button { min-height:38px; padding-inline:8px; font-size:12px; }
+  .map-heading .floor-view-choice:not([hidden]) { margin-left:auto; }
+  .map-heading .floor-view-choice:not([hidden]) + #mapStatus { display:none; }
+}

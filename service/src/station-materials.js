@@ -52,7 +52,7 @@ varying vec2 st;
 varying vec3 normalW;
 uniform sampler2D imageMap;
 uniform vec3 tint;
-uniform bool glassWall;
+uniform bool wallSurface;
 uniform bool mapped;
 uniform float opacity;
 uniform float level;
@@ -178,9 +178,25 @@ void main(){
       float slat=lineAA((a-.013)/.065,.014);
       col=(indirect*.75+amb*.47+sunlight()*.061)*(.73-.32*seam-.17*strip-.41*slat);
       col+=vec3(1.,.72,.39)*pow(max(0.,cos((a-.031)*96.)),22.)*pow(abs(cos((r-136.)*.41)),32.)*.27;
-    }else if(glassWall && hallEdge>.05 && y>9.46 && abs(n.y)<.45 &&
-      (r>149.2 || (p.x>57. && r>118.) || (r<120.5 && (y>18.1||y<14.4)))){
+    }else if(wallSurface && hallEdge>.05 && y>9.46 && abs(n.y)<.45 &&
+      (r>149.2 || (p.x>57. && r>121.))){
+      // Only the outer facade and its east return face the sky. The smaller
+      // concentric wall is the opaque gallery over the third-floor shops.
       col=mix(col,windowPane(p,ray,n,p.x>57.&&r<149.2?r+74.:u),smoothstep(.05,.33,hallEdge)*smoothstep(9.46,10.3,y));
+    }else if(wallSurface && abs(n.y)<.45 && r>117.9 && r<119.8 &&
+      y>11.43 && y<20.21){
+      // Carry the joints on the lower wall over Terarosa up the inside arc.
+      // Keep the recessed outlet, its letters and the lower grilles intact.
+      float arc=u*(118.75/152.7)-10.82;
+      vec2 panel=vec2(arc/1.71,(y-11.46)/.77);
+      float joint=max(lineAA(panel.x,.006),lineAA(panel.y,.011));
+      float mottling=.975+.034*hash(floor(panel))+.026*grain(vec2(arc,y)*.75);
+      vec3 tile=vec3(.565,.558,.545)*mottling*(1.-.57*joint);
+      float reveal=max(lineAA((y-14.42)/3.763,.004),lineAA(arc/6.84,.0019));
+      if(y>14.42 && y<18.18)tile=albedo;
+      vec3 wash=lit+amb*(.5-.32*n.y)+sunlight()*facing*direct*3.2;
+      float shade=.68+.32*smoothstep(0.,.60,20.21-y);
+      col=tile*wash*contact*shade*(1.-.41*reveal);
     }else if(kind==2. && y>17.45){
       float rim=pow(1.-abs(dot(n,ray)),2.);
       col=mix(vec3(.029,.068,.12),vec3(.48,.52,.55),smoothstep(.034,.46,albedo.g))*(lit+amb*.42+.35*sunlight()*facing)+rim*vec3(.07,.085,.11);

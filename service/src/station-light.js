@@ -82,7 +82,7 @@ export function createLight(ctx, initialLow=false){
     const m=o.material;
     const replacement=new T.ShaderMaterial({uniforms:{...shared,imageMap:uniform(m.map||null),mapped:uniform(!!m.map),tint:uniform(m.color),
         kind:uniform(kind),opacity:uniform(m.opacity),
-        glassWall:uniform(o.name.endsWith(':walls')||(!o.name&&o.renderOrder===1))},vertexShader:surfaceVS,fragmentShader:surfaceFS,
+        wallSurface:uniform(o.name.endsWith(':walls')||(!o.name&&o.renderOrder===1))},vertexShader:surfaceVS,fragmentShader:surfaceFS,
         transparent:m.transparent,depthWrite:m.depthWrite,side:m.side,polygonOffset:m.polygonOffset,
         polygonOffsetFactor:m.polygonOffsetFactor,polygonOffsetUnits:m.polygonOffsetUnits});
     originals.set(o,{m,replacement,kind});

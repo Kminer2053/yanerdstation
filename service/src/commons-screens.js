@@ -1,3 +1,4 @@
+import {connectDepartures} from '../app/seoul-departure-board.js';
 import * as T from 'three';
 import {
   PLATFORM111, PLATFORM111_SURFACES, platform111Spans, platform111VisibleOnFloor,
@@ -29,10 +30,10 @@ function panelGeometry(surface,origin){
 export async function createCommonsScreens(scene,hall,onChange){
   const loader=new T.TextureLoader();
   const meshes=[],textures=[];
-  let disposed=false;
+  let disposed=false,stop,live;
   function dispose(){
     if(disposed)return;
-    disposed=true;
+    disposed=true;stop?.();live?.dispose();
     for(const mesh of meshes){
       scene.remove(mesh);
       mesh.geometry.dispose();
@@ -58,6 +59,16 @@ export async function createCommonsScreens(scene,hall,onChange){
       meshes.push(mesh);
       scene.add(mesh);
     }
+    const panel=meshes.find(o=>o.userData.surfaceId===PLATFORM111.tids.id);
+    const base=panel.material,photo=base.map;
+    stop=connectDepartures(canvas=>{
+      const previous=live;
+      live=canvas?new T.CanvasTexture(canvas):null;
+      if(live){live.colorSpace=T.SRGBColorSpace;live.anisotropy=4}
+      base.map=live||photo;
+      if(panel.material.uniforms?.imageMap)panel.material.uniforms.imageMap.value=base.map;
+      previous?.dispose();onChange?.();
+    });
     return {
       meshes,
       setVisibility(floor){

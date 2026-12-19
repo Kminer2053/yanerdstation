@@ -1,3 +1,4 @@
+import {connectDepartures} from './seoul-departure-board.js';
 import config from './seoul-platform111.json' with {type:'json'};
 export const PLATFORM111=Object.freeze(config);
 // Both floors look at the same physical ribbon. Only its two content slots vary.
@@ -96,17 +97,25 @@ export async function createPlatform111(C,viewer,site){
     }
   }
   let disposed=false;
+  let activeBoard=null;
   function setImage(record,image){
+    record.approved=image;
+    if(record.surface===config.tids&&activeBoard)image=activeBoard;
     const {surface,material}=record;
     // Preserve the aspect of older approved canvases even if they were
     // prepared for the previous estimated panel height.
     const panelRatio=(surface.end-surface.start)/config.height;
-    const imageRatio=image?image.naturalWidth/image.naturalHeight:panelRatio;
+    const imageRatio=image?(image.naturalWidth||image.width)/(image.naturalHeight||image.height):panelRatio;
     material.uniforms.scaleU=Math.max(1,panelRatio/imageRatio);
     material.uniforms.scaleV=Math.max(1,imageRatio/panelRatio);
     material.uniforms.image=image||surface.image;
     viewer.scene.requestRender();
   }
+  const board=records.find(r=>r.surface===config.tids);
+  const stop=connectDepartures(canvas=>{
+    activeBoard=canvas;
+    setImage(board,board.approved||null);
+  });
   return {source,collection,
     setVisible(show){
       if(disposed)return;
@@ -147,7 +156,7 @@ export async function createPlatform111(C,viewer,site){
         offset:new C.HeadingPitchRange(C.Math.toRadians(isTids?170:145),isTids?-.08:-.32,isTids?24:104)});return true;},
     destroy(){
       if(disposed)return;
-      disposed=true;
+      disposed=true;stop();
       records.forEach(r=>r.request++);
       viewer.dataSources.remove(source,true);
       viewer.scene.primitives.remove(collection);

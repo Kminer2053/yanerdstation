@@ -1,5 +1,6 @@
 import './commons.css';
 import './commons-navigation.css';
+import './commons-wardrobe.css';
 import {PALETTE,SPAWN,makeIndexes,validPoint,groundAt,slide,traversable,nearestCell,shortAngle,directedConnections,relocationNode,sampleTravel,travelDuration} from './commons-core.js';
 import {createCommonsWorld} from './commons-world.js';
 import {createPresence} from './commons-presence.js';
@@ -8,6 +9,7 @@ import {createAdventureUI,rememberedCharacter} from './commons-adventure.js';
 import {makeGuidePeople} from './commons-guide-people.js';
 import {createWalkNavigation,createDestinationPreference,destinationModeLabel} from './commons-navigation.js';
 import {orbitPerson,viewPersonFront,movementFromCamera} from './commons-camera-controls.js';
+import {boardNotice} from '../app/seoul-departure-board.js';
 import {PLATFORM111_MEDIA} from '../app/platform111-slides.js';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),floorLabel=f=>f==='2F'?'2층':f==='3F'?'3층':f;
 $('platform111-credit').innerHTML=PLATFORM111_MEDIA.creditHtml;
@@ -258,7 +260,7 @@ $('tids-view').onclick=async()=>{
  self.cameraYaw=self.yaw=Math.PI-(left+right)/2;
  self.pitch=-Math.atan2(6.79-self.y-1.6,Math.hypot(self.x-11.63,self.z-30.23));
  world.invalidate();
- toast('열차행선안내 · 2026년 9월 11일 촬영 화면입니다. 실시간 운행 정보가 아닙니다.');
+ toast('열차행선안내 · '+boardNotice());
 };
 function syncGraphics(){
  const v=world.graphics;

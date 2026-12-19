@@ -1,3 +1,4 @@
+import {floorView, createFloorViewControl, hallShellRules, insideHall} from './seoul-floor-view.js';
 import { createPointReviewLayer } from './point-review-layer.js';
 import { withDeadline, firstVisibleTile } from './map-load-lifecycle.js';
 import {sendToolkitMessage} from './toolkit-messages.js';
@@ -24,6 +25,7 @@ import { INFORMATION_CENTER, INFORMATION_CENTER_SURFACES, createInformationCente
   informationCenterSurface, informationCenterRetirementStyleConditions,
   isInformationCenterSlot, isRetiredInformationCenterSlot } from './seoul-information-center.js';
 import {createTicketSigns} from './seoul-ticket-signs.js';
+import {boardNotice} from './seoul-departure-board.js';
 import { PLATFORM111, PLATFORM111_SURFACES, createPlatform111, platform111Surface, isPlatform111Slot } from './seoul-platform111.js';
 import { isRetiredPlatform111Replacement } from './seoul-platform111-retirement.js';
 import { createSeoulTruedan, TRUEDAN, TRUEDAN_FACADE } from "./seoul-truedan.js";
@@ -88,6 +90,8 @@ const TOOLKIT = new URLSearchParams(location.search).get('toolkit')==='1';
 // Consumer chrome must not depend on a successful upstream map connection.
 if(EXPERIENCE||TOOLKIT)document.documentElement.dataset.experience='true';
 let experienceFloors=null;
+let pairHallFloors = !TOOLKIT && new URLSearchParams(location.search).get('depth') === 'paired';
+let updateFloorView = null;
 // Manager demo facade preview: in-memory only, never written to the jury snapshot.
 let DEMO_FACADE=null;
 if (EMBED_MODE) document.documentElement.dataset.embed = "catalog";
@@ -134,6 +138,8 @@ const vworld = {
   clickHandler: null,
   ready: false,
   lastFloor: null,
+  floorViewKey: '',
+  floorView: null,
   rotating: false,
   rotateFrame: null,
   heading: 5.62,
@@ -462,6 +468,13 @@ async function initVWorldScene() {
   // Subscribe BEFORE moving the camera; keep parent point traffic out until visible.
   const firstTile = firstVisibleTile(tileset,30000,{scene:viewer.scene});
   vworld.ready = true;
+  if (SHOW_TRAIN_MATES && !TOOLKIT) {
+    viewer.scene.preUpdate.addEventListener(() => {
+      const view = vworld.floorView;
+      if (view?.active && insideHall(viewer.camera.positionCartographic.height, view.enclosed) !== view.enclosed)
+        renderVWorldScene(true);
+    });
+  }
   renderVWorldScene();
   ui["vworld-status-copy"].textContent = `${VWORLD_CONFIG.siteId} · 첫 실내 모델 렌더링 대기`;
   await firstTile;
@@ -505,7 +518,9 @@ async function initVWorldScene() {
       setFloor(floor){if(!experienceFloors&&state.floor===floor)return;experienceFloors=null;state.floor=floor;vworld.lastFloor=null;renderVWorldScene(true);},
       showFloors(floors){if(JSON.stringify(experienceFloors)===JSON.stringify(floors))return;experienceFloors=floors;vworld.lastFloor=null;renderVWorldScene(true);},
       overview(){experienceFloors=null;vworld.lastFloor=null;renderVWorldScene(true);stopVWorldRotation();flyToVWorldFloor(state.floor);},
-      renderedFloors(){return experienceFloors||[state.floor];},
+      renderedFloors(){return vworld.floorView?.floors || [state.floor];},
+      markerFloors(){return vworld.floorView?.active ? [state.floor] : vworld.floorView?.floors;},
+      setPaired: setHallPair,
     });
   }
 }
@@ -572,7 +587,7 @@ function bindVWorldPicking(Cesium) {
       return;
     }
     if (facilityAssetId === PLATFORM111.id) {
-      showToast(`${PLATFORM111.label} · 오른쪽은 열차행선안내 · 2026. 9. 11. 촬영 · 실시간 아님`);
+      showToast(`${PLATFORM111.label} · 열차행선안내 · ${boardNotice()}`);
       return;
     }
     if (facilityAssetId === INFORMATION_CENTER.id) {
@@ -609,18 +624,38 @@ function bindVWorldPicking(Cesium) {
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 }
 
+function setHallPair(paired) {
+  if (!SHOW_TRAIN_MATES || TOOLKIT || typeof paired !== 'boolean' || paired === pairHallFloors) return;
+  pairHallFloors = paired;
+  // Keep the exact viewpoint when comparing the same spot with one level hidden.
+  renderVWorldScene(true);
+}
+
 function renderVWorldScene(preserveCamera = false) {
   if (!vworld.ready || !db || !window.Cesium) return;
   const Cesium = window.Cesium;
-  const visibleFloor = floor => EXPERIENCE && experienceFloors ? experienceFloors.includes(floor) : floor === state.floor;
+  const view = floorView({site:VWORLD_CONFIG.siteId, floor:state.floor,
+    paired:pairHallFloors && !TOOLKIT, requested:EXPERIENCE ? experienceFloors : null,
+    placement:vworld.placingTrainMates});
+  view.enclosed = view.active && insideHall(vworld.viewer.camera.positionCartographic.height, vworld.floorView?.enclosed);
+  const visibleFloor = floor => view.floors.includes(floor);
+  const viewKey = [view.floors.join('+'),view.available,view.active,view.translucent,view.enclosed].join(':');
+  vworld.floorView = view;
   const floorChanged = vworld.lastFloor !== state.floor;
   const initialFloor = vworld.lastFloor === null;
-  if (floorChanged) {
+  if (floorChanged || viewKey !== vworld.floorViewKey) {
     vworld.lastFloor = state.floor;
+    vworld.floorViewKey = viewKey;
+    ui.app.dataset.renderedFloors = view.floors.join(',');
+    ui.app.dataset.hallEnclosure = view.enclosed ? 'visible' : 'hidden';
+    ui.app.dataset.floorView = view.active ? 'paired' : view.translucent ? 'stack' : 'single';
+    updateFloorView?.(view);
+    if (EXPERIENCE && window.parent !== window)
+      window.parent.postMessage({type:'station-one:floor-view', available:view.available, active:view.active}, location.origin);
     const styleDefinition = {
-      show: { conditions: [...gtxBarricadeRetirementStyleConditions(VWORLD_CONFIG.siteId), ...pergolaRetirementStyleConditions(VWORLD_CONFIG.siteId), ...feedbackRetirementStyleConditions(VWORLD_CONFIG.siteId), ...informationCenterRetirementStyleConditions(VWORLD_CONFIG.siteId), ...loungeRetirementStyleConditions(VWORLD_CONFIG.siteId), ...loungeSignRetirementStyleConditions(VWORLD_CONFIG.siteId), ...((EXPERIENCE&&experienceFloors)||[state.floor]).map(floor=>[`\${FLOOR} === '${floor}'`,true]), ["true", false]] },
+      show: { conditions: [...gtxBarricadeRetirementStyleConditions(VWORLD_CONFIG.siteId), ...pergolaRetirementStyleConditions(VWORLD_CONFIG.siteId), ...feedbackRetirementStyleConditions(VWORLD_CONFIG.siteId), ...informationCenterRetirementStyleConditions(VWORLD_CONFIG.siteId), ...loungeRetirementStyleConditions(VWORLD_CONFIG.siteId), ...loungeSignRetirementStyleConditions(VWORLD_CONFIG.siteId), ...(view.enclosed ? hallShellRules : []), ...view.floors.map(floor=>[`\${FLOOR} === '${floor}'`,true]), ["true", false]] },
     };
-    if(EXPERIENCE&&experienceFloors?.length>1)styleDefinition.color="color('white', 0.38)";
+    if(view.translucent)styleDefinition.color="color('white', 0.38)";
     const focusTdId = CATALOG_FOCUS?.tdId?.split("|")[0]?.trim();
     if (focusTdId && /^[0-9A-Za-z_-]+$/.test(focusTdId)) {
       styleDefinition.color = {
@@ -642,7 +677,7 @@ function renderVWorldScene(preserveCamera = false) {
   vworld.informationCenter?.setVisible(informationZoneVisible);
   const platform111Visible = PLATFORM111.enabled && PLATFORM111.visibleFloors.some(visibleFloor) && state.layers.renovation && !vworld.placingTrainMates;
   vworld.platform111?.setVisible(platform111Visible);
-  vworld.ticketSigns?.setVisible(platform111Visible && visibleFloor('2F'));
+  vworld.ticketSigns?.setVisible(platform111Visible && visibleFloor('2F'), platform111Visible && visibleFloor('3F'));
   const photoboothVisible = visibleFloor(PHOTOBOOTH.floor) && state.layers.renovation && !vworld.placingTrainMates;
   vworld.photobooth?.setVisible(photoboothVisible);
   ui.app.dataset.photobooth = vworld.photobooth && photoboothVisible ? 'visible' : 'hidden';
@@ -1815,6 +1850,8 @@ function stopVWorldRotation() {
 }
 
 function bindEvents() {
+  if (SHOW_TRAIN_MATES && !EMBED_MODE && !TOOLKIT)
+    updateFloorView = createFloorViewControl(ui['floor-list'], setHallPair);
   ui["station-switcher"].addEventListener("change", (event) => {
     const siteId = event.target.value === "S201801" ? "S201801" : "S202103";
     const url = new URL(window.location.href);

@@ -42,12 +42,14 @@ export async function createTicketSigns(scene){
       });
       const mesh=new T.Mesh(geometry,material);
       mesh.name='station-signs';
-      mesh.userData.floor='2F';
+      mesh.userData.floor=image?.endsWith('/upper-gate.webp')?'3F':'2F';
       mesh.raycast=()=>{}; // Leave the original facility targets selectable.
       mesh.renderOrder=2;
       group.add(mesh);
     }
     scene.add(group);
-    return {group,dispose};
+    return {group,dispose,setVisibility(floor,overview){
+      for(const m of group.children)m.visible=!overview||m.userData.floor===floor;
+    }};
   }catch(error){dispose();throw error;}
 }

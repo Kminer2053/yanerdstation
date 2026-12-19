@@ -16,7 +16,8 @@ const toENU=([x,y,z])=>[x+origin.east,origin.north-z,y+origin.up];
 const fronts=[
   [[40.095,24.887],[39.425,25.092]], [[39.312,25.136],[38.643,25.341]],
   [[38.503,25.394],[37.833,25.599]], [[37.720,25.643],[37.051,25.848]],
-  [[36.938,25.891],[36.269,26.096]],
+  [[36.938,25.891],[36.269,26.096]], [[36.156,26.140],[35.486,26.345]],
+  [[30.473,27.805],[29.804,28.010]],
   [[29.691,28.053],[29.022,28.258]], [[28.881,28.311],[28.212,28.516]],
   [[28.099,28.560],[27.430,28.765]], [[27.317,28.809],[26.647,29.014]],
   [[26.534,29.058],[25.865,29.263]],
@@ -43,8 +44,8 @@ export function ticketSignMeshes(){
   const returnFace=(s,low,high,front,back,finish)=>{
     quad(finish,bank(s,low,front),bank(s,low,back),bank(s,high,back),bank(s,high,front));
   };
-  // IMG_6142, 2026-09-11. The sign is a single strip with five machines
-  // on each side. The old separate bank at the staffed counter is outside it.
+  // Use the sign from IMG_6142. Keep every machine from the station model:
+  // a partial view of the row is not a survey of the number of terminals.
   const left=-.217,right=15.57;
   face(ticket,left,right,2.334,3.045,.253);
   face(porcelain,left,right,1.805,2.334,.055,.248);
@@ -58,16 +59,29 @@ export function ticketSignMeshes(){
   for(const s of [left,right])returnFace(s,1.805,3.045,.253,-.29,navy);
   quad(reveal,bank(left,3.045,.253),bank(right,3.045,.253),bank(right,3.045,-.33),bank(left,3.045,-.33));
 
-  // Clad the two redundant inner fronts. Keep each finish inside the
-  // existing collision margins, including between the small metal posts.
-  face(porcelain,4.032,10.789,.03,1.805,.019);
-  face(porcelain,9.71,10.789,.03,1.805,.058);
-  for(const [a,b,d] of [[5.49,5.82,.241],[6.43,6.76,.259],[7.43,7.77,.207],[8.38,8.72,.184],[9.24,9.58,.211]]){
-    face(porcelain,a,b,.04,1.805,d);
-    returnFace(a,.04,1.805,d,.019,porcelain);
-    returnFace(b,.04,1.805,d,.019,porcelain);
-    quad(porcelain,bank(a,1.805,.055),bank(b,1.805,.055),bank(b,1.805,d),bank(a,1.805,d));
+  // Preserve the five freestanding narrow terminals of 매표기 중앙3.
+  // Detail the original posts individually without a continuous front wall.
+  // The projecting readers remain exposed. The blue sign at their left
+  // reproduces only the text and artwork, excluding the QR panel and people.
+  const postCenters=[[5.654,.064],[6.592,.081],[7.600,.028],[8.552,.004],[9.408,.033]];
+  for(const [s,d] of postCenters){
+    face(counter,s-.093,s+.093,1.072,1.707,d+.006);
+    face('#344e69',s-.076,s+.076,1.24,1.523,d+.009);
+    face(reveal,s-.072,s+.072,1.139,1.157,d+.009);
   }
+  const boardLeft=4.93,boardRight=5.47;
+  face(counter,boardLeft,boardRight,.045,1.79,.01);
+  face(root+'side-korail.webp',boardLeft+.01,boardRight-.01,.235,1.639,.018);
+  for(const s of [boardLeft,boardRight])returnFace(s,.045,1.79,.01,-.036,navy);
+  // Low customer-assistance desk between posts. Retain access to the
+  // original terminals above the desk and keep the existing walkable grid.
+  const u=8.042,v=9.19;
+  face('#d9d1c3',u,v,.07,.862,.224);
+  face(navy,u+.025,v-.025,.015,.07,.143);
+  face(root+'side-help.webp',8.55,9.08,.292,.816,.228);
+  face(reveal,u-.008,v+.008,.862,.891,.226);
+  for(const s of [u,v])returnFace(s,.07,.89,.224,-.084,reveal);
+  quad(porcelain,bank(u,.891,.226),bank(v,.891,.226),bank(v,.891,-.084),bank(u,.891,-.084));
   for(const [[x,z],[xx,zz]] of fronts){
     const length=Math.hypot(xx-x,zz-z);
     const dx=-(zz-z)*.018/length,dz=(xx-x)*.018/length;
@@ -126,14 +140,22 @@ export function ticketSignMeshes(){
   for(const s of [strip[0],strip.at(-1)])
     quad(counter,point(s,2.53),wall(s,2.53,1.42),wall(s,3.03,1.42),point(s,3.03));
 
-  // The 2F return is a separate straight panel, perpendicular to the main
-  // ribbon. Only its far end is visible in IMG_6171. Keep the rest dark.
+  // The wall leading towards the information centre is its own display.
+  // IMG_6171 shows the repeated title / exhibit / title pattern. Continue
+  // that same pair along the return with an intact title at the final bay.
   const side=(z,y,offset)=>[1.741+(32.999-z)*.044/18.584+offset,y,z];
   quad('#101317',side(32.999,3.72,.012),side(14.415,3.72,.012),
     side(14.415,6.16,.012),side(32.999,6.16,.012));
-  // Preserve 750:250 over 6.24 × 2.08 m. The corner wall hides z > 31.7.
-  quad(root+'side-panel.webp',side(31.4,3.90,.026),side(25.16,3.90,.026),
-    side(25.16,5.98,.026),side(31.4,5.98,.026));
+  // The corner wall occludes z > 31.7. Each full pair retains the original
+  // image's 3:1 ratio. The last panel stops exactly at the artwork boundary.
+  const split=372/750, ratio=3*2.24;
+  let edgeZ=31.44;
+  for(const fraction of [1,1,split]){
+    const endZ=edgeZ-ratio*fraction;
+    quad(root+'side-panel.webp',side(edgeZ,3.82,.026),side(endZ,3.82,.026),
+      side(endZ,6.06,.026),side(edgeZ,6.06,.026),0,fraction);
+    edgeZ=endZ;
+  }
 
   // Existing tilted 3F:details display, 18 mm forward of its front plane.
   // The two separate platform signs flanking the display remain untouched.
@@ -147,6 +169,7 @@ export async function createTicketSigns(C,viewer,site){
   const frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(...platform.origin));
   const world=p=>C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(...toENU(p)),new C.Cartesian3());
   const collection=viewer.scene.primitives.add(new C.PrimitiveCollection());
+  const byFloor=[];
   let disposed=false;
   function destroy(){
     if(disposed)return;
@@ -169,16 +192,24 @@ export async function createTicketSigns(C,viewer,site){
         st:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.FLOAT,componentsPerAttribute:2,values:new Float32Array(uv)}),
       },indices:new Uint16Array(indices),primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromPoints(corners)});
       const material=image?C.Material.fromType('Image',{image}):C.Material.fromType('Color',{color:C.Color.fromCssColorString(color)});
-      collection.add(new C.Primitive({
+      const item=collection.add(new C.Primitive({
         geometryInstances:new C.GeometryInstance({geometry}),
         appearance:new C.MaterialAppearance({material,materialSupport:C.MaterialAppearance.MaterialSupport.TEXTURED,flat:true,faceForward:true,closed:false,translucent:false}),
         asynchronous:false,allowPicking:false,
       }));
+      byFloor.push([item,image===root+'upper-gate.webp'?'3F':'2F']);
     }
     collection.show=false;
-    return {destroy,setVisible(show){
-      if(disposed||collection.show===Boolean(show))return;
-      collection.show=Boolean(show);
+    return {destroy,setVisible(lower,upper=lower){
+      if(disposed)return;
+      const show=!!(lower||upper);
+      let changed=collection.show!==show;
+      collection.show=show;
+      for(const [item,floor] of byFloor){
+        const visible=!!(floor==='3F'?upper:lower);
+        if(item.show!==visible){item.show=visible;changed=true}
+      }
+      if(!changed)return;
       viewer.scene.requestRender();
     }};
   }catch(error){destroy();throw error;}

@@ -1,7 +1,9 @@
 import {api,identity} from './api.js';
 import {mapSource} from './map-source.js';
+import {stationBoard} from './seoul-departures.js';
 import {commonsApi} from './commons.js';
 export default {async fetch(request,env){
+  const board=await stationBoard(request,env);if(board)return board;
   const commons=await commonsApi(request,env);if(commons)return commons;
   const map=await mapSource(request);if(map)return map;
   const url=new URL(request.url),result=await api(request,env);if(result)return result;

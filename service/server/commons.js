@@ -2,7 +2,7 @@ import hall from '../public/data/commons/hall.json' with {type:'json'};
 import architecture from '../public/data/commons/architecture.json' with {type:'json'};
 import custom from '../public/data/commons/custom.json' with {type:'json'};
 import {makeIndexes,groundAt,traversable,validPoint,POSES,PALETTE,SPAWN,directedConnections,relocationNode,travelDuration} from '../src/commons-core.js';
-import {AVATAR_IDS,DEFAULT_AVATAR_ID} from '../src/commons-avatar-styles.js';
+import {validTraveler,DEFAULT_AVATAR_ID} from '../src/commons-avatar-styles.js';
 import {gamePlaces,cleanGame,emptyGame,gameView,ITEM_IDS,gameRoomVersion,validGameAction,applyGameAction} from '../src/commons-game-core.js';
 const indexes=makeIndexes(hall,architecture,custom),places=gamePlaces(hall,custom,indexes),connections=directedConnections(hall),version=gameRoomVersion(hall,architecture,custom),TTL=20*60_000,IDLE=20_000,DAY=86_400_000;
 const limits={roomCapacity:20,activeRooms:5,activePlayers:100,newRoomsPerDay:30,syncIntervalMs:1200,roomLifetimeMs:TTL,idleMs:IDLE};
@@ -17,8 +17,8 @@ async function body(request){
  try{const v=JSON.parse(text);if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}catch{throw Object.assign(Error('요청 형식을 확인하세요.'),{status:400});}
 }
 function travelFor(player,now){const c=connections.find(c=>c.id===player.transit&&c.to.floor===player.floor);if(!c)return undefined;const durationMs=travelDuration(c.actualpath),elapsedMs=Math.max(0,now-player.moved_at);return elapsedMs<durationMs?{id:c.id,path:c.actualpath,elapsedMs,durationMs}:undefined;}
-const snapshot=async(db,room,now)=>((await db.prepare("SELECT id,x,z,yaw,pose,color,floor,transit,moved_at,character,CASE WHEN json_valid(game_state) THEN json_extract(game_state,'$.heldItem') ELSE '' END AS heldItem,last_seen AS seenAt FROM commons_players WHERE room_id=? AND last_seen>? ORDER BY joined_at LIMIT 20").bind(room,now-IDLE).all()).results||[]).map(p=>{const {transit,moved_at,...display}=p;return {...display,character:AVATAR_IDS.includes(p.character)?p.character:DEFAULT_AVATAR_ID,heldItem:ITEM_IDS.includes(p.heldItem)?p.heldItem:'',y:groundAt(indexes[p.floor],p.x,p.z),...(travelFor(p,now)?{travel:travelFor(p,now)}:{})};});
-const playerState=(p,now)=>({seq:p.seq,game:gameView(p.game_state),character:AVATAR_IDS.includes(p.character)?p.character:DEFAULT_AVATAR_ID,position:[p.x,p.z],floor:p.floor,y:groundAt(indexes[p.floor],p.x,p.z),...(travelFor(p,now)?{travel:travelFor(p,now)}:{})});
+const snapshot=async(db,room,now)=>((await db.prepare("SELECT id,x,z,yaw,pose,color,floor,transit,moved_at,character,CASE WHEN json_valid(game_state) THEN json_extract(game_state,'$.heldItem') ELSE '' END AS heldItem,last_seen AS seenAt FROM commons_players WHERE room_id=? AND last_seen>? ORDER BY joined_at LIMIT 20").bind(room,now-IDLE).all()).results||[]).map(p=>{const {transit,moved_at,...display}=p;return {...display,character:validTraveler(p.character)?p.character:DEFAULT_AVATAR_ID,heldItem:ITEM_IDS.includes(p.heldItem)?p.heldItem:'',y:groundAt(indexes[p.floor],p.x,p.z),...(travelFor(p,now)?{travel:travelFor(p,now)}:{})};});
+const playerState=(p,now)=>({seq:p.seq,game:gameView(p.game_state),character:validTraveler(p.character)?p.character:DEFAULT_AVATAR_ID,position:[p.x,p.z],floor:p.floor,y:groundAt(indexes[p.floor],p.x,p.z),...(travelFor(p,now)?{travel:travelFor(p,now)}:{})});
 export async function commonsApi(request,env,now=Date.now()){
  const fixedClock=arguments.length>=3;
  const p=new URL(request.url).pathname;if(!p.startsWith('/api/commons/'))return null;
@@ -31,7 +31,7 @@ export async function commonsApi(request,env,now=Date.now()){
  try{
   const v=await body(request);if(!fixedClock)now=Date.now();
   if(p.endsWith('/join')){
-   if(Object.keys(v).some(k=>!['room','color','character'].includes(k))||v.room!==undefined&&!roomId(v.room)||!Number.isInteger(v.color)||v.color<0||v.color>=PALETTE.length||v.character!==undefined&&!AVATAR_IDS.includes(v.character))return json({error:'방 또는 아바타 설정을 확인하세요.'},400);
+   if(Object.keys(v).some(k=>!['room','color','character'].includes(k))||v.room!==undefined&&!roomId(v.room)||!Number.isInteger(v.color)||v.color<0||v.color>=PALETTE.length||v.character!==undefined&&!validTraveler(v.character))return json({error:'방 또는 아바타 설정을 확인하세요.'},400);
    // Bounded cleanup, only presence tables. Retain room creation timestamps for the rolling quota.
    await db.batch([db.prepare('DELETE FROM commons_players WHERE id IN (SELECT id FROM commons_players WHERE last_seen<? LIMIT 1000)').bind(now-IDLE),db.prepare('DELETE FROM commons_rooms WHERE id IN (SELECT id FROM commons_rooms WHERE created_at<? LIMIT 100)').bind(now-DAY)]);
    const room=v.room||random(12);
@@ -55,7 +55,7 @@ export async function commonsApi(request,env,now=Date.now()){
   if(who.expires_at<=now||who.last_seen<=now-IDLE)return json({error:'접속 시간이 만료되었습니다. 공유방에 다시 입장하세요.'},410);
   if(who.scene_version!==version)return json({error:'공간이 갱신되었습니다. 다시 입장하세요.'},409);
   const index=indexes[who.floor],targetIndex=typeof v.floor==='string'&&['2F','3F'].includes(v.floor)?indexes[v.floor]:null;
-  if(Object.keys(v).some(k=>!['room','id','seq','x','z','yaw','pose','path','floor','move','character','game'].includes(k))||!Number.isSafeInteger(v.seq)||v.seq<1||!targetIndex||!validPoint(targetIndex,v.x,v.z)||!Number.isFinite(v.yaw)||Math.abs(v.yaw)>Math.PI*2||!POSES.includes(v.pose)||v.character!==undefined&&!AVATAR_IDS.includes(v.character)||v.game!==undefined&&!validGameAction(v.game)||v.path!==undefined&&(!Array.isArray(v.path)||v.path.length>32||v.path.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))||v.move!==undefined&&(!v.move||typeof v.move!=='object'||Array.isArray(v.move)||Object.keys(v.move).some(k=>!['kind','id'].includes(k))||!['node','connection'].includes(v.move.kind)||typeof v.move.id!=='string'||v.move.id.length>120))return json({error:'이동 또는 동작을 확인하세요.'},400);
+  if(Object.keys(v).some(k=>!['room','id','seq','x','z','yaw','pose','path','floor','move','character','game'].includes(k))||!Number.isSafeInteger(v.seq)||v.seq<1||!targetIndex||!validPoint(targetIndex,v.x,v.z)||!Number.isFinite(v.yaw)||Math.abs(v.yaw)>Math.PI*2||!POSES.includes(v.pose)||v.character!==undefined&&!validTraveler(v.character)||v.game!==undefined&&!validGameAction(v.game)||v.path!==undefined&&(!Array.isArray(v.path)||v.path.length>32||v.path.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))||v.move!==undefined&&(!v.move||typeof v.move!=='object'||Array.isArray(v.move)||Object.keys(v.move).some(k=>!['kind','id'].includes(k))||!['node','connection'].includes(v.move.kind)||typeof v.move.id!=='string'||v.move.id.length>120))return json({error:'이동 또는 동작을 확인하세요.'},400);
   const current=playerState(who,now);
   if(v.seq!==who.seq+1)return json({error:'동기화 순서가 바뀌었습니다.',...current},409);
   if(v.path?.some(p=>!validPoint(index,...p)))return json({error:'출발 층의 보행 경로를 확인하세요.'},400);

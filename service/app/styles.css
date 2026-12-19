@@ -589,3 +589,14 @@ html[data-experience="true"] #camera-trainmates,
 html[data-experience="true"] #place-trainmates,
 html[data-experience="true"] #rotate-trainmates-left,
 html[data-experience="true"] #rotate-trainmates-right {display:none!important}
+
+.left-panel .floor-view-choice:not([hidden]) {
+  display: flex; grid-column: 1 / -1; align-items: center;
+  margin-top: 12px; padding: 3px; border: 1px solid #264b60; border-radius: 9px;
+}
+.left-panel .floor-view-choice button {
+  flex: 1 0 auto; min-height: 34px; color: #b8d4e4; border: 0;
+  font-size: 12px; font-weight: 650; background: none; border-radius: 6px; cursor: pointer;
+}
+.left-panel .floor-view-choice [aria-pressed=true] { color: #dafffa; background: #096259; }
+.left-panel .floor-view-choice:not([hidden]) + .floor-list { margin-top: 7px; }
