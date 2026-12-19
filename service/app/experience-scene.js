@@ -20,7 +20,7 @@ export function createExperienceScene(C,viewer,hooks){
   const MOVE_KEYS=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight','Equal','Minus','NumpadAdd','NumpadSubtract','PageUp','PageDown']);
   const post=data=>{if(window.parent!==window)window.parent.postMessage({type:'station-one:experience-state',...data},location.origin)};
   const renderedFloors=()=>hooks.renderedFloors?.()??visibleFloors??(free?.floor?[free.floor]:null);
-  const environmentLayer=immersiveEnvironment(C,viewer,post,{renderedFloors});
+  const environmentLayer=immersiveEnvironment(C,viewer,post,{renderedFloors,lightingEnabled:hooks.lightingEnabled,tilesReady:hooks.tilesReady});
   const crowd=createCrowdLayer(C,viewer,{loadIndex:loadWalkIndex,loadCirculation:()=>fetch('/data/experience/circulation-3f.json').then(r=>{if(!r.ok)throw Error('3층 순환 경로 없음');return r.json();}),post,mobile:matchMedia('(max-width:650px)').matches,renderedFloors});
   const markers=createFacilityMarkers(C,viewer);
   const cart=(p,offset=0)=>C.Cartesian3.fromDegrees(p[0],p[1],p[2]+offset);

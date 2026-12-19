@@ -1,6 +1,7 @@
 import './commons.css';
 import './commons-navigation.css';
 import './commons-wardrobe.css';
+import './commons-welcome.css';
 import {PALETTE,SPAWN,makeIndexes,validPoint,groundAt,slide,traversable,nearestCell,shortAngle,directedConnections,relocationNode,sampleTravel,travelDuration} from './commons-core.js';
 import {createCommonsWorld} from './commons-world.js';
 import {createPresence} from './commons-presence.js';
@@ -63,7 +64,7 @@ function updateFloorControls(){
  $('world-label').textContent=floorLabel(self.floor)+' · '+({noon:'한낮',golden:'노을',night:'야간'}[world?.graphics?.period]||'노을')+' · '+(world?.graphics?.low?'경량':'고화질');
 }
 function view(on){overview=on;document.body.dataset.overview=String(on);world?.setOverview(on);$('view-toggle').innerHTML=on?'♙ <span>산책 시점</span>':'▧ <span>공간 조망</span>';clearInput();}
-function start(){entered=true;document.body.dataset.entered='true';view(false);$('scene').focus({preventScroll:true});}
+function start(){if(!world||!adventure)return;entered=true;document.body.dataset.entered='true';view(false);$('scene').focus({preventScroll:true});}
 function pose(name){if(blocked())return;self.pose=name;poseUntil=performance.now()+(name==='sit'?86400_000:2400);world.invalidate();$('pose-menu').hidden=true;$('pose-open').setAttribute('aria-expanded','false');}
 function jump(){if(blocked()||performance.now()-jumpAt<700)return;jumpAt=performance.now();self.pose='idle';}
 function roomState(state){
@@ -192,7 +193,9 @@ function frame(now){
  }for(const id of remote.keys())if(!alive.has(id))remote.delete(id);
  people.push(...guides.filter(p=>p.floor===self.floor));
  const active=self.moving||self.jump>0||self.pose==='wave'||!!self.travel||people.some(p=>!p.self&&(p.moving||p.pose==='wave'||p.pose==='jump'||p.travel));
- try{world.tick({self:people[0],people,time,dt,active});renderLabels(people);connectionUI(now);adventure.update({available:!blocked()&&!navigation.active&&presence.canMove(),people,time});}catch(e){cancelAnimationFrame(raf);presence.leave();$('loading').hidden=false;$('loading-note').textContent='3D 화면을 계속 그리지 못했어요. 다시 불러와 주세요.';$('retry').hidden=false;console.error('서울역 렌더링 실패',e);}
+ try{world.tick({self:people[0],people,time,dt,active,opening:!entered});
+  if(!entered)return;
+  renderLabels(people);connectionUI(now);adventure.update({available:!blocked()&&!navigation.active&&presence.canMove(),people,time});}catch(e){cancelAnimationFrame(raf);presence.leave();$('loading').hidden=false;$('loading-note').textContent='3D 화면을 계속 그리지 못했어요. 다시 불러와 주세요.';$('retry').hidden=false;console.error('서울역 렌더링 실패',e);}
 }
 function inputs(){
  const isTyping=e=>e.target?.closest?.('input,textarea,select,[contenteditable=true]');
@@ -216,8 +219,14 @@ async function boot(){
   const responses=await Promise.all(['/data/commons/hall.json','/data/commons/architecture.json','/data/commons/custom.json'].map(url=>fetch(url,{cache:'no-cache'})));if(responses.some(r=>!r.ok))throw Error('공간 자료를 불러오지 못했어요.');[hall,architecture,custom]=await Promise.all(responses.map(r=>r.json()));if(architecture.hallVersion!==hall.version||custom.hallVersion!==hall.version)throw Error('공간 자료의 버전이 다릅니다. 새로 열어 주세요.');indexes=makeIndexes(hall,architecture,custom);$('revision').textContent=hall.revision;
   const spawn=hall.floors['2F'].spawn;self.x=spawn[0];self.y=spawn[1];self.z=spawn[2];collectPlaces();connections=directedConnections(hall);gameSpots=gamePlaces(hall,custom,indexes);
   world=await createCommonsWorld({host:$('scene'),hall,architecture,custom,indexes,onFacility:showFacility,onPosition:requestPosition,onError:toast,onStats:s=>{updateFloorControls();$('stats').textContent=`${s.renders} 렌더/초 · 화면 루프 ${s.fps}Hz\n${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} 삼각형\n텍스처 ${s.textures} · 도형 ${s.geometries}\n${floorLabel(self.floor)} · ${self.moving?'이동':'정지'} · (${self.x.toFixed(1)}, ${self.z.toFixed(1)})m\n정지 중에는 필요할 때만 렌더링`;}});
-  world.setFloor(self.floor);world.setOverview(true);syncGraphics();presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
-  $('loading').hidden=true;roomState({connected:false});previous=performance.now();raf=requestAnimationFrame(frame);if(invite)openRoom();
+  world.setFloor(self.floor);world.setOverview(false);syncGraphics();presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
+  roomState({connected:false});
+  previous=performance.now();
+  world.tick({self,people:[self],time:previous/1000,dt:0,active:true,opening:true});
+  document.body.dataset.ready='true';
+  $('loading').hidden=true;
+  for(const id of ['start','welcome-dress','open-room'])$(id).disabled=false;
+  raf=requestAnimationFrame(frame);if(invite)openRoom();
  }catch(e){$('loading-note').textContent=e.message||'이 기기에서 3D 공간을 준비하지 못했어요.';$('retry').hidden=false;}
 }
 $('start').addEventListener('click',start);$('retry').addEventListener('click',()=>location.reload());$('open-room').addEventListener('click',openRoom);

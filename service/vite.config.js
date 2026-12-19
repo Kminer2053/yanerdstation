@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { readFileSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import {build as bundle} from 'esbuild';
@@ -8,13 +9,24 @@ import { sites } from "@openai/sites-vite-plugin";
 
 const hostingConfigured = existsSync(resolve(process.cwd(), ".openai", "hosting.json"));
 
+// Compress the editor's ?raw import during the production build. The validation grid stays
+// in the worker, never in a public asset or a browser download.
+const rawGrid = {
+  name: "raw-editor-grid",
+  setup(build) {
+    build.onLoad({ filter: /validation\.json$/ }, ({ path, suffix }) => {
+      if (suffix === "?raw") return { contents: "gzip:" + gzipSync(readFileSync(path)).toString("base64"), loader: "text" };
+    });
+  },
+};
+
 function sitesStaticWorker() {
   return {
     name: "sites-static-worker",
     async closeBundle() {
       const output = resolve(process.cwd(), "dist", "server", "index.js");
       mkdirSync(resolve(output, ".."), { recursive: true });
-      await bundle({entryPoints:['server/index.js'],outfile:output,bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true});
+      await bundle({entryPoints:['server/index.js'],outfile:output,bundle:true,format:'esm',platform:'browser',target:'es2022',plugins:[rawGrid],minify:true});
     },
   };
 }

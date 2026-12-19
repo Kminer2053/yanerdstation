@@ -1,3 +1,4 @@
+import {seoulSchedule} from './seoul-tago.js';
 import {publicDepartures} from '../app/seoul-departures.js';
 let recent=null;
 async function load(env){
@@ -28,7 +29,7 @@ export async function stationBoard(request,env){
   if(url.pathname!=='/api/seoul/departures')return null;
   if(request.method!=='GET')return new Response(null,{status:405,headers:{Allow:'GET'}});
   const json=data=>Response.json(data,{headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-  if(!env.SEOUL_TIDS_URL)return json({mode:'photo',reason:'unconfigured'});
+  if(!env.SEOUL_TIDS_URL)return json(await seoulSchedule(env));
   if(!recent||recent.source!==env.SEOUL_TIDS_URL||Date.now()-recent.at>=15000){
     recent={source:env.SEOUL_TIDS_URL,at:Date.now(),result:load(env).catch(()=>null)};
   }

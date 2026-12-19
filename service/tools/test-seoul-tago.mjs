@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import {seoulSchedule,summarizeRoutes} from '../server/seoul-tago.js';
+import {plannedDepartures} from '../app/seoul-departures.js';
+import {scheduleCanvas} from '../app/seoul-departure-board.js';
+import reference from '../server/data/seoul-tago-reference.json' with {type:'json'};
+
+const at=text=>Date.parse(text+'+09:00');
+const plan=async text=>plannedDepartures(await seoulSchedule({},at(text)));
+const opening=await plan('2026-12-20T00:00:00');
+assert.deepEqual(opening.examples,[]);
+assert.deepEqual(opening.trains.slice(0,2).map(t=>[t.number,t.destination]),[['201','진주'],['251','포항']]);
+assert.equal(opening.trains[0].scheduledAt,'2026-12-20T05:03:00+09:00');
+assert.equal((await plan('2026-12-20T05:03:59')).trains[0].number,'201');
+assert.equal((await plan('2026-12-20T05:04:00')).trains[0].number,'801');
+assert.equal((await plan('2026-12-20T23:49:58')).trains[1].scheduledAt,'2026-12-21T05:03:00+09:00');
+assert.equal((await plan('2026-12-20T23:50:00')).trains[0].basis,'2026-12-21');
+assert.deepEqual((await plan('2026-12-23T08:10:00')).examples,['2026-12-21']);
+assert.deepEqual((await plan('2026-12-26T08:10:00')).examples,['2026-12-20']);
+for(const [i,date] of reference.dates.entries()){
+ const expected=reference.services.filter(t=>t[4]&(1<<i));
+ assert.equal(expected.length,[188,171][i]);assert.equal(new Set(expected.map(row=>row[2])).size,expected.length);
+ for(let minute=0;minute<1440;minute++){
+   const now=at(date+'T00:00:00')+minute*60000;
+   const data=plannedDepartures(await seoulSchedule({},now));
+   assert(data&&data.trains.length===10);
+   for(const t of data.trains){
+     assert(Date.parse(t.scheduledAt)>=now);
+     assert(!('platform' in t||'delayMinutes' in t||'status' in t));
+   }
+ }
+}
+const row={depplacename:'서울',arrplacename:'대전',depplandtime:20261220051300,arrplandtime:20261220061800,trainno:1,traingradename:'KTX'};
+const longer={...row,arrplacename:'부산',arrplandtime:20261220075000,trainno:'001'};
+const result=summarizeRoutes('2026-12-20',[{target:'대전',items:[row]},{target:'부산',items:[longer,{...longer,trainno:0},{...longer,depplacename:'광명'}]}]);
+assert.equal(result.length,1);assert.equal(result[0].destination,'부산');assert.equal(result[0].number,'1');
+assert.deepEqual(summarizeRoutes('2026-12-21',[{target:'대전',items:[row]}]),[]);
+const fetch0=globalThis.fetch;
+const dirs=Array.from(new Set(reference.services.map(t=>t[3])));
+const env={TAGO_SERVICE_KEY:'test%2Bvalue%3D'};
+let calls=0;
+try{
+ globalThis.fetch=async url=>{
+  calls++;
+  assert.equal(url.host,'apis.data.go.kr');assert.equal(url.searchParams.get('serviceKey'),'test+value=');
+  let items=[];
+  if(url.pathname.endsWith('GetCtyCodeList'))items=[{citycode:21,cityname:'부산'}];
+  else if(url.pathname.endsWith('GetCtyAcctoTrainSttnList'))items=dirs.map((nodename,i)=>({nodename,nodeid:'NAT1000'+i}));
+  else{
+    assert.equal(url.searchParams.get('depPlaceId'),'NAT010000');
+    const target=dirs[Number(url.searchParams.get('arrPlaceId').slice(7))];
+    if(target==='대전')items=[row];if(target==='부산')items=[longer];
+  }
+  return Response.json({response:{header:{resultCode:'00'},body:{items:{item:items.length===1?items[0]:items},totalCount:items.length}}});
+ };
+ const batch=await Promise.all([1,2,3].map(()=>seoulSchedule(env,at('2026-12-20T05:00:00'))));
+ assert(batch.every(b=>b.trains[0].destination==='부산'&&!b.trains[0].basis));
+ assert(!JSON.stringify(batch).includes('test+value'));
+ assert.equal(calls,2+dirs.length*2);
+ globalThis.fetch=async()=>{throw Error('통신 실패')};
+ const ref=await seoulSchedule(env,at('2026-12-22T08:00:00'));
+ assert.equal(ref.trains[0].basis,'2026-12-21');
+ assert(ref.referenceOnly&&ref.trains.every(t=>t.referenceOnly));
+ assert.equal((await seoulSchedule({},at('2026-12-20T12:00:00'))).referenceOnly,false);
+ const written=[];
+ globalThis.document={createElement:()=>({getContext:()=>({fillText:s=>written.push(s),createLinearGradient:()=>({addColorStop(){}}),fillRect(){}})})};
+ const face=scheduleCanvas(opening);
+ assert.equal(face.width,1800);assert.equal(face.height,522);
+ assert(written.includes('실시간 아님')&&written.includes('진주')&&written.includes('포항'));
+ assert(!written.some(s=>s==='타는 곳 미정'||s==='승차 중'));
+ scheduleCanvas(plannedDepartures(ref,at('2026-12-22T08:00:00')));
+ assert(written.some(s=>s.includes('참고 시간표 · 2026.12.21 기준')));
+}finally{globalThis.fetch=fetch0;delete globalThis.document}
+console.log('PASS: TAGO 359편, 2,880분 전수검사, 자정·익일·시간표 기준일, 방면 중복, 서버 캐시와 오류 대체');

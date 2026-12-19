@@ -1,10 +1,26 @@
 import seed from './data/workbench-seed.json';
 import sales from './data/sales.json';
-import validation from './data/validation.json';
+import validationText from './data/validation.json?raw';
 import {demoApi} from './demo.js';
 import {toolkitResponse} from './toolkit.js';
 import {modelConfigurations} from './toolkit-configurations.js';
 import {validateWorkbench} from '../src/location-workbench-core.js';
+// The editor alone needs the 36k-point validation grid. Parse it once,
+// on the first actual validation or point lookup in this worker.
+let validationCache;
+async function loadValidation(){
+  if(validationCache)return validationCache;
+  // Standalone build tools may supply the parsed JSON directly.
+  if(typeof validationText!=='string')return validationText;
+  // Vite dev serves the raw text. Production embeds only compressed bytes.
+  let text=validationText;
+  if(text.startsWith('gzip:')){
+    const bytes=Uint8Array.from(atob(text.slice(5)),c=>c.charCodeAt(0));
+    const stream=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'));
+    text=await new Response(stream).text();
+  }
+  return validationCache??=JSON.parse(text);
+}
 const maxHourlySales=Math.max(1,...Object.values(sales.stores).flatMap(v=>v.hourly.flat()).filter(Number.isFinite));
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Vary':'Cookie, oai-authenticated-user-id','X-Content-Type-Options':'nosniff'};
 export const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
@@ -44,17 +60,17 @@ export async function api(request,env){
     if(request.method!=='GET')return toolkitResponse(request,{error:'서울역 원본 설정은 직접 저장할 수 없습니다. 제보함에서 관리자 최종 승인 후 지도에 반영하세요.',jury_locked:false,direct_save_locked:true},423);
     try{
       const [catalog,graph,facades,methodology]=await Promise.all(['/data/experience/catalog.json','/data/experience/walk-graph.json','/data/jury-frozen/approved-facades.json','/data/experience/methodology.json'].map(path=>assetJSON(request,env,path)));
-      return toolkitResponse(request,{site_id:'S202103',revision:seed.revision,jury_locked:false,direct_save_locked:true,report_approval_required:true,register:seed.data,catalog,graph,facades,methodology,model_configurations:modelConfigurations,validation_points:validation.points.filter(p=>!p.review_id.startsWith('GRID-'))});
+      return toolkitResponse(request,{site_id:'S202103',revision:seed.revision,jury_locked:false,direct_save_locked:true,report_approval_required:true,register:seed.data,catalog,graph,facades,methodology,model_configurations:modelConfigurations,validation_points:(await loadValidation()).points.filter(p=>!p.review_id.startsWith('GRID-'))});
     }catch(e){return toolkitResponse(request,{error:'서울역 확정본을 불러오지 못했습니다. '+e.message},503);}
   }
-  const demo=await demoApi(request,env,{seed,validation,sales,maxHourlySales,readBody:body,sameOrigin});if(demo)return demo;
+  const demo=await demoApi(request,env,{seed,loadValidation,sales,maxHourlySales,readBody:body,sameOrigin});if(demo)return demo;
   if(p==='/api/session')return reply(user);
   if(p==='/api/catalog'&&request.method==='GET'){
     try{
       const catalog=await assetJSON(request,env,'/data/experience/catalog.json');
       const current=await getState(env);
       if(current.revision===seed.revision)return reply({...catalog,source:'compiled',editor_revision:current.revision,analysis_revision:seed.revision});
-      const old=new Map(catalog.facilities.map(f=>[f.id,f])),points=new Map(validation.points.map(p=>[p.review_id,p]));
+      const old=new Map(catalog.facilities.map(f=>[f.id,f])),points=new Map((await loadValidation()).points.map(p=>[p.review_id,p]));
       const facilities=current.data.facilities.filter(f=>f.active).map(f=>{
         const before=old.get(f.id)||{},a=points.get(f.access_id)?.geometry?.coordinates,p=points.get(f.source_id)?.geometry?.coordinates;
         return {...before,...f,reference:before.reference||(Array.isArray(p)&&typeof p[0]==='number'?{lon:p[0],lat:p[1],height:p[2]}:null),access:a||null,products:before.products||[],store:before.store||null};
@@ -76,7 +92,7 @@ export async function api(request,env){
     if(p==='/__location_workbench/state'){
       if(request.method==='GET')return reply(await getState(env));
       if(request.method!=='PUT')return reply({error:'지원하지 않는 요청입니다.'},405);
-      const incoming=await body(request),data=validateWorkbench(incoming.data,validation);
+      const incoming=await body(request),data=validateWorkbench(incoming.data,await loadValidation());
       if(!Number.isInteger(incoming.revision))return reply({error:'리비전 형식을 확인하세요.'},400);
       const db=database(env),now=new Date().toISOString(),op=crypto.randomUUID(),next=incoming.revision+1;
       await db.prepare('INSERT OR IGNORE INTO workbench (id,revision,saved_at,body,operation_id) VALUES (?,?,?,?,?)').bind('S202103',seed.revision,seed.saved_at||now,JSON.stringify(seed.data),'initial').run();

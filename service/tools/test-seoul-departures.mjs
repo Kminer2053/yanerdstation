@@ -28,7 +28,7 @@ try{
    assert.equal(init.headers.Authorization,'Bearer test-only');
    count++;return Response.json(input);
  };
- assert.deepEqual(await ask(),{mode:'photo',reason:'unconfigured'});assert.equal(count,0);
+ const plan=await ask();assert.equal(plan.mode,'schedule');assert.equal(plan.source,'TAGO');assert.equal(count,0);
  assert.equal((await stationBoard(new Request(path,{method:'POST'}),{})).status,405);
  assert.equal(await stationBoard(new Request(path+'-other'),{}),null);
  assert.equal((await ask({SEOUL_TIDS_URL:'http://feed.invalid/'})).mode,'photo');

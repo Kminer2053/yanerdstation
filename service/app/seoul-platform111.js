@@ -62,9 +62,14 @@ export async function createPlatform111(C,viewer,site){
   const properties={facilityAssetId:config.id,targetAssetId:config.id,floor:layout.floor,surveyed:false};
   const records=[];
   for(const surface of PLATFORM111_SURFACES){
+    // Do not start an asynchronous URL texture in the slot used by the
+    // changing timetable. Cesium can complete the old URL after the canvas
+    // has been uploaded, leaving the photograph visible for a whole minute.
+    const loadFallback=surface===config.tids&&typeof Image!=='undefined'&&C.Material.DefaultImageId;
+    const fallback=loadFallback?C.Material.DefaultImageId:surface.image;
     const material=new C.Material({fabric:{
       type:'Platform111FieldPhoto',
-      uniforms:{image:surface.image,scaleU:1,scaleV:1},
+      uniforms:{image:fallback,scaleU:1,scaleV:1},
       source:`czm_material czm_getMaterial(czm_materialInput materialInput){
         czm_material m=czm_getDefaultMaterial(materialInput);
         vec2 uv=(materialInput.st-0.5)*vec2(scaleU,scaleV)+0.5;
@@ -72,7 +77,7 @@ export async function createPlatform111(C,viewer,site){
         bool inside=all(greaterThanEqual(uv,vec2(0.0)))&&all(lessThanEqual(uv,vec2(1.0)));
         m.diffuse=inside?czm_gammaCorrect(rgb):vec3(0.01);m.alpha=1.0;return m;
       }`}});
-    records.push({surface,material,url:'',request:0});
+    records.push({surface,material,fallback,url:'',request:0});
     for(const [index,span] of platform111Spans(surface,layout).entries()){
       const {a,b,normal}=span,corners=[a,b,b.map((n,k)=>n+(k===2?layout.height:0)),a.map((n,k)=>n+(k===2?layout.height:0))].map(world);
       const edge1=C.Cartesian3.subtract(corners[1],corners[0],new C.Cartesian3()),edge2=C.Cartesian3.subtract(corners[3],corners[0],new C.Cartesian3());
@@ -108,10 +113,19 @@ export async function createPlatform111(C,viewer,site){
     const imageRatio=image?(image.naturalWidth||image.width)/(image.naturalHeight||image.height):panelRatio;
     material.uniforms.scaleU=Math.max(1,panelRatio/imageRatio);
     material.uniforms.scaleV=Math.max(1,imageRatio/panelRatio);
-    material.uniforms.image=image||surface.image;
+    material.uniforms.image=image||record.fallback;
     viewer.scene.requestRender();
   }
   const board=records.find(r=>r.surface===config.tids);
+  if(board.fallback!==board.surface.image){
+    const photo=new Image();
+    photo.onload=()=>{
+      if(disposed)return;
+      board.fallback=photo;
+      if(!activeBoard&&!board.approved)setImage(board,null);
+    };
+    photo.src=board.surface.image;
+  }
   const stop=connectDepartures(canvas=>{
     activeBoard=canvas;
     setImage(board,board.approved||null);

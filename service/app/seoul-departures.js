@@ -30,3 +30,28 @@ export function publicDepartures(data,now=Date.now()){
   rows.sort((a,b)=>instant(a.scheduledAt)-instant(b.scheduledAt));
   return rows.length?{station:'서울',direction:'departure',observedAt:data.observedAt,trains:rows.slice(0,10)}:null;
 }
+
+// Scheduled/typical service must never be accepted as an observed departure.
+// Store a separate basis date when using a day-of-week reference.
+export const koreanDate=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
+export function plannedDepartures(data){
+  if(!data||data.mode!=='schedule'||data.source!=='TAGO'||data.station!=='서울'||data.direction!=='departure'||
+     !Array.isArray(data.trains)||!data.trains.length||data.trains.length>10)return null;
+  const clock=instant(data.asOf);
+  if(!Number.isFinite(clock))return null;
+  const trains=[],dates=new Set(),seen=new Set();
+  let last=Math.floor(clock/60000)*60000;
+  for(const row of data.trains){
+    if(!row||!label(row.kind,16)||!label(row.destination,18)||!/^\d{1,6}$/.test(row.number)||!Number(row.number))return null;
+    const when=instant(row.scheduledAt);
+    if(!Number.isFinite(when)||when<last||when-clock>86400000||seen.has(row.number+'/'+when))return null;
+    last=when;seen.add(row.number+'/'+when);
+    const service=koreanDate(when);
+    const basis=row.basis??service;
+    if(typeof basis!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(basis)||!Number.isFinite(Date.parse(basis))||
+       new Date(basis).toISOString().slice(0,10)!==basis)return null;
+    if(basis!==service)dates.add(basis);
+    trains.push({kind:row.kind,number:String(row.number),destination:row.destination,scheduledAt:row.scheduledAt,basis});
+  }
+  return {mode:'schedule',asOf:data.asOf,trains,examples:Array.from(dates)};
+}

@@ -511,6 +511,13 @@ async function initVWorldScene() {
       focusFacade(f){applyCatalogFocus({...f,sourceKind:'catalog'});},
     });
   }
+  if(SHOW_TRAIN_MATES&&!EXPERIENCE&&!TOOLKIT&&!CATALOG_FOCUS&&!EMBED_MODE){
+    const {createStationZoneLighting}=await import('./station-zone-lighting.js');
+    vworld.zoneLighting=createStationZoneLighting(Cesium,viewer,{
+      renderedFloors:()=>vworld.floorView?.floors||[state.floor],
+      tilesReady:()=>tileset.tilesLoaded,
+    });
+  }
   if(EXPERIENCE){
     document.documentElement.dataset.experience='true';
     const {createExperienceScene}=await import('./experience-scene.js');
@@ -521,6 +528,8 @@ async function initVWorldScene() {
       renderedFloors(){return vworld.floorView?.floors || [state.floor];},
       markerFloors(){return vworld.floorView?.active ? [state.floor] : vworld.floorView?.floors;},
       setPaired: setHallPair,
+      lightingEnabled:()=>SHOW_TRAIN_MATES&&!experienceFloors,
+      tilesReady:()=>tileset.tilesLoaded,
     });
   }
 }

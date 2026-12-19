@@ -240,6 +240,14 @@ function clearance(p,eye,self,ix){
   let coverage=smooth(.75,1.95,hypot(dx,dz));
   if(self){
     const ax=self.x-eye.x,az=self.z-eye.z;
+    // The full-height entry portrait needs a clear foreground, including
+    // the suitcase and outstretched hand. Do not fade a near traveller into it.
+    if(self.opening){
+      const d2=ax*ax+az*az;
+      const cameraDepth=dx*ax+dz*az;
+      if(dx*dx+dz*dz<16||cameraDepth<=d2)return 0;
+      if((p.px-self.x)**2+(p.pz-self.z)**2<5.76)return 0;
+    }
     // In first person keep a little more personal space. A nearby passing
     // traveller would otherwise fill the entire height of a portrait screen.
     if(ax*ax+az*az<.04)coverage*=smooth(3.1,4.2,hypot(dx,dz));

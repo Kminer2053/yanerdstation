@@ -1,3 +1,5 @@
+import {seoulSpatialLight} from './seoul-spatial-light.js';
+import {createRenderQuality} from './seoul-render-quality.js';
 import zones from './seoul-lighting-zones.json' with {type:'json'};
 export {zones as SEOUL_LIGHTING_ZONES};
 export function inTriangle(p,t){
@@ -15,7 +17,7 @@ export function zoneDaylight(hour){return hour<=5.5||hour>=19.5?0:Math.sin(Math.
 
 // Two draw passes, no hundreds of shadow-casting point lights. The depth-based
 // colour pass is spatial (ENU footprint + elevation), never a whole-camera tint.
-export function createStationZoneLighting(C,viewer,{renderedFloors=()=>['2F']}={}){
+export function createStationZoneLighting(C,viewer,{renderedFloors=()=>['2F'],lightingEnabled=()=>true,tilesReady=()=>true}={}){
  const scene=viewer.scene,frame=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(...zones.origin));
  const inverse=C.Matrix4.inverseTransformation(frame,new C.Matrix4()),eyeToLocal=new C.Matrix4();
  const world=p=>C.Matrix4.multiplyByPoint(frame,new C.Cartesian3(...p),new C.Cartesian3());
@@ -51,30 +53,17 @@ export function createStationZoneLighting(C,viewer,{renderedFloors=()=>['2F']}={
   normal:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.FLOAT,componentsPerAttribute:3,values:new Float32Array(normals)}),
   st:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.FLOAT,componentsPerAttribute:2,values:new Float32Array(st)})},indices:new Uint16Array(indices),primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(positions)});
  const ceiling=scene.primitives.add(new C.Primitive({geometryInstances:new C.GeometryInstance({geometry,id:'SEOUL-2F-LED-CEILING'}),appearance:new C.MaterialAppearance({material:ceilingMaterial,materialSupport:C.MaterialAppearance.MaterialSupport.TEXTURED,flat:true,faceForward:false,closed:false,translucent:false,renderState:{cull:{enabled:true,face:C.CullFace.BACK}}}),asynchronous:false,allowPicking:false}));
+ const profile=createRenderQuality(viewer,{ready:tilesReady});
+ const slope=new C.Cartesian2();
  let stage;
  try{stage=scene.postProcessStages.add(new C.PostProcessStage({name:'station-spatial-lighting',uniforms:{
   coverage:canvas.toDataURL(),eyeToLocal:()=>C.Matrix4.multiply(inverse,viewer.camera.inverseViewMatrix,eyeToLocal),
-  bounds:new C.Cartesian4(x0,y0,x1-x0,y1-y0),daylight:()=>zoneDaylight(hour),
-  sunset:()=>Math.max(0,1-Math.abs(hour-18)/2.0)
- },fragmentShader:`
- uniform sampler2D colorTexture;uniform sampler2D depthTexture;uniform sampler2D coverage;
- uniform mat4 eyeToLocal;uniform vec4 bounds;uniform float daylight;uniform float sunset;
- in vec2 v_textureCoordinates;
- void main(){
-  vec4 color=texture(colorTexture,v_textureCoordinates);float z=czm_unpackDepth(texture(depthTexture,v_textureCoordinates));
-  if(z<=0.000001||z>=.999999){out_FragColor=color;return;}
-  vec4 eye=czm_windowToEyeCoordinates(gl_FragCoord.xy,z);vec3 local=(eyeToLocal*(eye/eye.w)).xyz;
-  vec2 uv=(local.xy-bounds.xy)/bounds.zw;
-  if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0)))){out_FragColor=color;return;}
-  vec2 mask=texture(coverage,uv).rg;
-  float floorBand=smoothstep(8.5,8.95,local.z)*(1.0-smoothstep(13.4,14.8,local.z));
-  float weight=mask.g*floorBand,covered=mask.r;
-  vec3 led=color.rgb*1.035+vec3(.027,.030,.032);
-  float panes=pow(.5+.5*cos(local.y*.95+local.x*.075),8.0);
-  float windowWash=(.022+panes*.037)*daylight;
-  vec3 sky=color.rgb*mix(.82,1.08,daylight)+vec3(.025,.037,.052)*daylight+vec3(windowWash)+vec3(.06,.022,0.0)*sunset;
-  vec3 lit=mix(sky,led,covered);out_FragColor=vec4(mix(color.rgb,clamp(lit,0.0,1.0),weight),color.a);
- }`}));}catch{ /* Geometry still works on devices without depth post-processing. */ }
+  bounds:new C.Cartesian4(x0,y0,x1-x0,y1-y0),daylight:()=>Math.sqrt(zoneDaylight(hour)),
+  sunset:()=>Math.max(0,1-Math.min(Math.abs(hour-18),Math.abs(hour-7))/3),
+  night:()=>Math.max(0,1-zoneDaylight(hour)*2.8),
+  solarSlope:()=>{slope.x=.48+(hour-12)*.054;slope.y=.41+Math.abs(hour-12)*.009;return slope},
+  quality:()=>profile.grade
+ },fragmentShader:seoulSpatialLight}));}catch{ /* Keep original materials where the depth pass isn't supported. */ }
  const localCamera=new C.Cartesian3();
  function update(){
   if(destroyed)return;
@@ -82,8 +71,8 @@ export function createStationZoneLighting(C,viewer,{renderedFloors=()=>['2F']}={
   const floors=renderedFloors()||[],on2f=floors.includes('2F');
   // Keep floor/zone overviews and multi-floor management unobstructed.
   ceiling.show=on2f&&floors.length===1&&localCamera.z<13.65&&localCamera.z>8.4;
-  if(stage)stage.enabled=on2f;
+  if(stage)stage.enabled=lightingEnabled()&&floors.length>0&&floors.every(f=>f==='2F'||f==='3F');
  }
  const remove=scene.preRender.addEventListener(update);update();
- return {setHour(h){hour=h;},zoneAtCamera(){C.Matrix4.multiplyByPoint(inverse,viewer.camera.positionWC,localCamera);return stationLightingZone([localCamera.x,localCamera.y,localCamera.z]);},destroy(){destroyed=true;remove();scene.primitives.remove(ceiling);if(stage)scene.postProcessStages.remove(stage);}};
+ return {setHour(h){hour=h;},zoneAtCamera(){C.Matrix4.multiplyByPoint(inverse,viewer.camera.positionWC,localCamera);return stationLightingZone([localCamera.x,localCamera.y,localCamera.z]);},destroy(){destroyed=true;remove();profile.dispose();scene.primitives.remove(ceiling);if(stage)scene.postProcessStages.remove(stage);}};
 }

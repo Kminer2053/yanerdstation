@@ -1,3 +1,4 @@
+import {createEntryPortrait} from './commons-welcome.js';
 import {createLight} from './station-light.js';
 import {createTicketSigns} from './commons-ticket-signs.js';
 import * as T from 'three';
@@ -46,7 +47,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const texture=await new T.TextureLoader().loadAsync(hall.atlas+'?v='+hall.version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
  const shops=[];for(const floor of Object.keys(hall.floors)){const positions=[],uv=[],triangles=[],pickIds=[];for(const f of hall.facades.filter(f=>f.floor===floor)){const offset=positions.length/3;positions.push(...f.positions);uv.push(...f.uv);triangles.push(...f.indices.map(i=>i+offset));for(let i=0;i<f.indices.length/3;i++)pickIds.push(f.facilityId);}const mesh=new T.Mesh(geometry(positions,uv,triangles),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));mesh.renderOrder=2;mesh.userData={floor,pickIds};scene.add(mesh);shops.push(mesh);}
  const actors=createAvatarBatch(scene,{onChange:()=>dirty=true}),ray=new T.Raycaster(),pointer=new T.Vector2();
- let lastTick=null;
+ let lastTick=null,entry=null,entryDraw=-10;
  const routeDisplay=createRouteDisplay(scene);let overview=true,overviewZoom=1,dirty=true,distance=5.3,disposed=false,lastStats=0,renderCount=0,frames=0,frameMs=0,lastActorState='',snapCamera=false;
  const projected=new T.Vector3(),detailRayEnd=new T.Vector3(),detailRayHit=new T.Vector3();let detailFocus=null,detailFocusAt=-10;
  const customWorld=await createCustomWorld({scene,custom,onChange:()=>dirty=true});
@@ -100,8 +101,22 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
   showRoute(plan){routeDisplay.show(plan);dirty=true;},
   clearRoute(){routeDisplay.clear();dirty=true;},
   routeTo(floor,x,z,facility){if(!facility?.access)return false;const plan=routeAcross(hall,indexes,floor,x,z,facility.floor||floor,facility.access[0],facility.access[2]);if(!plan)return false;routeDisplay.show(plan);dirty=true;return plan;},
-  tick({self,people,time,dt,active}){
+  tick({self,people,time,dt,active,opening=false}){
    if(disposed)return;lastTick={self,people,time};let unsettled=false;
+   if(opening){
+    if(!entry)entry=createEntryPortrait(renderer.domElement,p=>actors.height(p),scene);
+    const paused=!!document.querySelector('dialog[open]');
+    const reduced=entry.reduced();
+    // Reserve full frame rate for gameplay. Let a paused scene go idle.
+    if(!dirty&&!entry.active()&&(paused||reduced||time-entryDraw<(options.low?1/20:1/30)-.001))return;
+    const portrait=entry.compose(camera,desired,look,self,Math.min(.08,time-entryDraw),paused);
+    entryDraw=time;
+    camera.position.copy(desired);camera.lookAt(look);
+    actors.update([portrait],time);
+    draw(time,portrait);dirty=false;
+    return;
+   }
+   if(entry){entry.dispose();entry=null;snapCamera=true;dirty=true}
    if(overview){const f=hall.floors[currentFloor],e=f.extent,w=e[2]-e[0],d=e[3]-e[1],cx=(e[0]+e[2])/2,cz=(e[1]+e[3])/2,halfFov=Math.min(camera.fov*Math.PI/360,Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),range=Math.hypot(w,d)/2/Math.sin(halfFov)*1.04*overviewZoom;desired.set(.25,.95,.48).normalize().multiplyScalar(range).add(new T.Vector3(cx,f.height,cz));look.set(cx,f.height,cz);}
    else if(options.first&&!self.inTransit){
     const yaw=self.cameraYaw??self.yaw,eye=(self.y||0)+Math.min(1.68,Math.max(1.12,actors.height(self)*.95))+(self.jump||0);
@@ -139,6 +154,6 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
   },
   labels(people){return people.map(p=>{projected.set(p.x,(p.y||0)+actors.height(p)+.16+(p.jump||0),p.z).project(camera);return {id:p.id,x:(projected.x*.5+.5)*host.clientWidth,y:(-projected.y*.5+.5)*host.clientHeight,visible:(!p.floor||p.floor===currentFloor)&&projected.z>-1&&projected.z<1&&Math.abs(projected.x)<1&&Math.abs(projected.y)<1&&Math.hypot(p.x-camera.position.x,p.z-camera.position.z)<23,npc:p.npc,self:p.self};});},
   invalidate(){dirty=true;},
-  dispose(){disposed=true;observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});daySky.dispose();eveningSky.dispose();renderer.dispose();renderer.domElement.remove();},
+  dispose(){disposed=true;entry?.dispose();observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});daySky.dispose();eveningSky.dispose();renderer.dispose();renderer.domElement.remove();},
  };
 }

@@ -3,7 +3,7 @@
 import {validateDemoOverrides} from '../src/demo-records.js';
 export const DEMO_PASSWORD='station2026';
 const response=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json;charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
-export async function demoApi(request,env,{seed,validation,sales,maxHourlySales,readBody,sameOrigin}){
+export async function demoApi(request,env,{seed,loadValidation,sales,maxHourlySales,readBody,sameOrigin}){
   const u=new URL(request.url),p=u.pathname;
   if(!p.startsWith('/api/demo/'))return null;
   try{
@@ -30,7 +30,7 @@ export async function demoApi(request,env,{seed,validation,sales,maxHourlySales,
       for(const kind of ['facilities','routes','connections','endpoints','origins'])for(const r of seed.data[kind]||[])if(r.active!==false)allowed.set(kind+':'+r.id,r);
       if(!Number.isInteger(input.revision)||!input.overrides||typeof input.overrides!=='object'||Array.isArray(input.overrides))return response({error:'입력 형식 오류'},400);
       const fields=['name','hours','contact','notes','facade_url','review','effective_date','methodology'];
-      try{validateDemoOverrides(input.overrides,seed.data,validation);}catch(e){return response({error:e.message},400);}
+      try{validateDemoOverrides(input.overrides,seed.data,await loadValidation());}catch(e){return response({error:e.message},400);}
       const now=new Date().toISOString(),op=crypto.randomUUID();
       await env.DB.prepare('INSERT OR IGNORE INTO workbench (id,revision,saved_at,body,operation_id) VALUES (?,?,?,?,?)').bind(key,0,now,'{}','demo-initial').run();
       const out=await env.DB.batch([
@@ -40,7 +40,7 @@ export async function demoApi(request,env,{seed,validation,sales,maxHourlySales,
       if(!out[0].meta.changes)return response({error:'다른 창에서 저장했습니다. 편집본을 내보내고 다시 불러오세요.'},409);
       return response({saved:true,revision:input.revision+1,saved_at:now,scope:'demo-copy'});
     }
-    if(p==='/api/demo/points'&&request.method==='GET')return response(validation.points.filter(p=>p.record_kind==='walk_point').map(p=>[p.review_id,p.floor,...p.geometry.coordinates]));
+    if(p==='/api/demo/points'&&request.method==='GET')return response((await loadValidation()).points.filter(p=>p.record_kind==='walk_point').map(p=>[p.review_id,p.floor,...p.geometry.coordinates]));
     if(p==='/api/demo/register'&&request.method==='GET')return response(Object.fromEntries(['facilities','routes','connections','endpoints','origins'].map(k=>[k,(seed.data[k]||[]).filter(r=>r.active!==false)])));
     return response({error:'지원하지 않는 시연 요청입니다.'},404);
   }catch(e){return response({error:e.message},503);}
