@@ -4,7 +4,7 @@ export const SEOUL_FRAMES=Object.freeze([
  {id:'palace',name:'궁궐 산책',note:'경복궁 근정전과 푸른 하늘',color:'#9b6653'},
  {id:'hangang',name:'한강 노을',note:'월드컵대교에 물드는 노을',color:'#d79b87'},
  {id:'station',name:'서울역의 시간',note:'불을 밝힌 옛 서울역',color:'#77917e'},
- {id:'platform111',name:'플랫폼111 테라스',note:'서울역 3층 맞이방 · 재현 이미지',color:'#5988a5'},
+ {id:'platform111',name:'플랫폼111',note:'서울역 전광판 · 현장 사진',color:'#5988a5'},
 ]);
 const photoDir='/assets/commons/fourcut-photos/';
 export const FOURCUT_BACKGROUND_CREDITS_URL=photoDir+'credits.html';
@@ -13,7 +13,7 @@ const scenes=Object.freeze({
  palace:{title:'GYEONGBOKGUNG',anchor:.5},
  hangang:{title:'HANGANG AT DUSK',anchor:.71},
  station:{title:'OLD SEOUL STATION',anchor:.5},
- platform111:{title:'PLATFORM 111',anchor:.5,recreated:true},
+ platform111:{title:'PLATFORM 111',anchor:.5,stationPhoto:true},
 });
 const stops=['namsan','palace','hangang','station'];
 const canvas=()=>document.createElement('canvas');
@@ -70,8 +70,8 @@ export function composeSeoulShot(person,{theme='seoul-trip',index=0,canvas:creat
  c.fillStyle='#f9f1df';
  c.font='600 13px sans-serif';c.fillText('STATION ONE   /   SEOUL',w*.065,h*.073);
  c.font='700 24px sans-serif';c.fillText(scenes[id].title,w*.065,h*.111);
- if(scenes[id].recreated){
-  c.font='500 13px sans-serif';c.fillText('서울역 3층 맞이방 · 재현 이미지',w*.065,h*.138);
+ if(scenes[id].stationPhoto){
+  c.font='500 13px sans-serif';c.fillText('서울역 현장 사진 · 2026. 9. 11.',w*.065,h*.138);
  }
  c.fillStyle='#f7f1df';c.fillRect(w*.065,h*.92,w*.18,h*.032);
  c.fillStyle='#2e534a';c.font='600 13px sans-serif';c.fillText('SEOUL  '+String(index+1).padStart(2,'0'),w*.08,h*.943);

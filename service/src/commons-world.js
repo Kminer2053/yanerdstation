@@ -1,3 +1,5 @@
+import {createLight} from './station-light.js';
+import {createTicketSigns} from './commons-ticket-signs.js';
 import * as T from 'three';
 import {validPoint,nearestCell,routeAcross} from './commons-core.js';
 import {createDetailStreaming} from './commons-textures.js';
@@ -26,7 +28,7 @@ function skyTexture(sunset=false){
 }
 export async function createCommonsWorld({host,hall,architecture,custom,indexes,onFacility,onPosition,onError,onStats}){
  let currentFloor='2F',index=indexes[currentFloor];
- const mobile=matchMedia('(max-width:650px)').matches,renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.25:1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;host.append(renderer.domElement);
+ const mobile=matchMedia('(max-width:760px), (pointer:coarse)').matches,renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.25:1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;host.append(renderer.domElement);
  const scene=new T.Scene();scene.background=new T.Color('#dce7e4');scene.fog=new T.Fog('#dce7e4',140,500);
  const camera=new T.PerspectiveCamera(58,1,.07,1200),look=new T.Vector3(),desired=new T.Vector3();camera.position.set(18,19,26);look.set(0,.8,0);camera.lookAt(look);
  const ambient=new T.HemisphereLight('#f5faf4','#9d9581',2.4),sun=new T.DirectionalLight('#fff4db',2.1);sun.position.set(-20,40,8);scene.add(ambient,sun);
@@ -45,28 +47,55 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const shops=[];for(const floor of Object.keys(hall.floors)){const positions=[],uv=[],triangles=[],pickIds=[];for(const f of hall.facades.filter(f=>f.floor===floor)){const offset=positions.length/3;positions.push(...f.positions);uv.push(...f.uv);triangles.push(...f.indices.map(i=>i+offset));for(let i=0;i<f.indices.length/3;i++)pickIds.push(f.facilityId);}const mesh=new T.Mesh(geometry(positions,uv,triangles),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));mesh.renderOrder=2;mesh.userData={floor,pickIds};scene.add(mesh);shops.push(mesh);}
  const actors=createAvatarBatch(scene,{onChange:()=>dirty=true}),ray=new T.Raycaster(),pointer=new T.Vector2();
  let lastTick=null;
- const routeDisplay=createRouteDisplay(scene);let overview=true,overviewZoom=1,dark=false,dirty=true,distance=5.3,disposed=false,lastStats=0,renderCount=0,frames=0,frameMs=0,lastActorState='',snapCamera=false;
+ const routeDisplay=createRouteDisplay(scene);let overview=true,overviewZoom=1,dirty=true,distance=5.3,disposed=false,lastStats=0,renderCount=0,frames=0,frameMs=0,lastActorState='',snapCamera=false;
  const projected=new T.Vector3(),detailRayEnd=new T.Vector3(),detailRayHit=new T.Vector3();let detailFocus=null,detailFocusAt=-10;
  const customWorld=await createCustomWorld({scene,custom,onChange:()=>dirty=true});
  const details=createDetailStreaming({scene,renderer,hall:{...hall,facades:[...hall.facades,...custom.photos]},architecture,shells,mobile,onChange:()=>dirty=true});
  const screens=await createCommonsScreens(scene,hall,()=>dirty=true);
+ const signs=await createTicketSigns(scene);
+ const options={quality:'auto',low:mobile||navigator.hardwareConcurrency<=4||navigator.deviceMemory<=4,period:'golden',crowd:true,first:false};
+ const style=createLight({scene,camera,renderer,shells,shops,pavement,roof,floor,ambient,sun,customWorld,hall,indexes,screens,signs},options.low);
+ let lastDraw=-10,slowSamples=0,qualityChanged=-1;
+ renderer.info.autoReset=false;
+ function draw(time,self,photo=false){
+   renderer.info.reset();
+   style.draw(time,{classic:overview,period:options.period,low:options.low,floorId:currentFloor,crowd:options.crowd,self,photo});
+   lastDraw=time;
+ }
  const markers=createConnectionMarkers(scene,hall);
  const cameraCollision=createCameraCollision([...shells,roof,...shops,...customWorld.meshes]);
  actors.setProductTexture('/assets/commons/guunran-sai-package.png','/assets/commons/guunran-sai-can.png').catch(()=>{});
  const ceilingAt=(x,z,min)=>{let height=Infinity;for(const [a,b,c] of hall.ceilings){if(Math.min(a[1],b[1],c[1])<min)continue;const det=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);if(Math.abs(det)<1e-8)continue;const u=((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/det,v=((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/det;if(u>=0&&v>=0&&u+v<=1)height=Math.min(height,u*a[1]+v*b[1]+(1-u-v)*c[1]);}return height;};
- const applyVisibility=()=>{roof.visible=!overview&&currentFloor==='2F';floor.visible=!overview||currentFloor==='2F';pavement.visible=!overview;pointCloud.visible=overview;for(const mesh of shells)mesh.visible=!overview||mesh.userData.floor===currentFloor&&mesh.userData.kind!=='roof';for(const mesh of shops)mesh.visible=!overview||mesh.userData.floor===currentFloor;customWorld.setVisibility(currentFloor,overview);markers.setFloor(currentFloor,overview);screens.setVisibility?.(currentFloor,overview);routeDisplay.setFloor(currentFloor,overview);pointCloud.geometry.dispose();pointCloud.geometry=new T.BufferGeometry().setFromPoints(index.nodes.filter(i=>{const p=hall.walk.points[i];return validPoint(index,p[0],p[2]);}).map(i=>{const p=hall.walk.points[i];return new T.Vector3(p[0],p[1]+.06,p[2]);}));dirty=true;};
+ const applyVisibility=()=>{signs.group.visible=!overview||currentFloor==='2F';roof.visible=!overview&&currentFloor==='2F';floor.visible=!overview||currentFloor==='2F';pavement.visible=false;pointCloud.visible=overview;for(const mesh of shells)mesh.visible=!overview||mesh.userData.floor===currentFloor&&mesh.userData.kind!=='roof';for(const mesh of shops)mesh.visible=!overview||mesh.userData.floor===currentFloor;customWorld.setVisibility(currentFloor,overview);markers.setFloor(currentFloor,overview);screens.setVisibility?.(currentFloor,overview);routeDisplay.setFloor(currentFloor,overview);pointCloud.geometry.dispose();pointCloud.geometry=new T.BufferGeometry().setFromPoints(index.nodes.filter(i=>{const p=hall.walk.points[i];return validPoint(index,p[0],p[2]);}).map(i=>{const p=hall.walk.points[i];return new T.Vector3(p[0],p[1]+.06,p[2]);}));dirty=true;};
  applyVisibility();
- const resize=()=>{const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=true;};const observer=new ResizeObserver(resize);observer.observe(host);resize();
+ const resize=()=>{const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);
+   const budget=options.low?620000:2400000;
+   renderer.setPixelRatio(Math.min(devicePixelRatio,options.low?1.22:1.75,Math.sqrt(budget/(w*h))));
+   renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<h?(options.first?Math.min(99,Math.max(72,Math.atan(.52/camera.aspect)*360/Math.PI)):72):58;camera.updateProjectionMatrix();dirty=true;};const observer=new ResizeObserver(resize);observer.observe(host);resize();
  const contextLost=e=>{e.preventDefault();onError?.('3D 그래픽 연결이 중단되었습니다. 페이지를 다시 열어 주세요.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
  return {
   get canvas(){return renderer.domElement;},
   setProductTexture(url,canUrl){return actors.setProductTexture(url,canUrl);},
-  captureFrame(options={}){if(disposed)throw Error('닫힌 공간에서는 사진을 찍을 수 없어요.');const previous=overview;let restoreGuides=()=>{};try{if(previous){overview=false;applyVisibility();}restoreGuides=hidePhotoGuides(scene);return captureCommonsFrame({renderer,scene,camera,actors,...lastTick,...options,clip:(...args)=>cameraCollision.clip(...args)});}finally{restoreGuides();overview=previous;if(previous)applyVisibility();dirty=true;}},
+  captureFrame(options={}){if(disposed)throw Error('닫힌 공간에서는 사진을 찍을 수 없어요.');const previous=overview;let restoreGuides=()=>{};try{if(previous){overview=false;applyVisibility();}restoreGuides=hidePhotoGuides(scene);return captureCommonsFrame({renderer,scene,camera,actors,...lastTick,...options,renderFrame:()=>draw(lastTick.time,lastTick.self,true),clip:(...args)=>cameraCollision.clip(...args)});}finally{restoreGuides();overview=previous;if(previous)applyVisibility();dirty=true;}},
   setFloor(floor){if(!indexes[floor])return;currentFloor=floor;index=indexes[floor];applyVisibility();snapCamera=true;},
-  setOverview(on){overview=on;applyVisibility();if(!on)snapCamera=true;},
+  setOverview(on){if(on)style.reset();overview=on;applyVisibility();if(!on)snapCamera=true;},
   setDistance(change){if(overview)overviewZoom=clamp(overviewZoom+change*.1,.4,1.8);else distance=clamp(distance+change,2.5,8);dirty=true;},
   frameFacility(size){if(Array.isArray(size)&&size.every(Number.isFinite)){distance=clamp(Math.max(size[0],size[2]*1.5)*.75,5.3,8);snapCamera=true;dirty=true;}},
-  light(){dark=!dark;sky.material.map=dark?eveningSky:daySky;scene.background.set(dark?'#ddc4a6':'#dce7e4');scene.fog.color.copy(scene.background);sun.color.set(dark?'#ffc18a':'#fff4db');sun.intensity=dark?1.3:2.1;ambient.intensity=dark?2:2.4;dirty=true;return dark;},
+  get graphics(){return {...options};},
+  setGraphics(patch){
+   if(['noon','golden','night'].includes(patch.period)){
+     options.period=patch.period;sky.material.map=patch.period==='noon'?daySky:eveningSky;
+     sky.material.color.set(patch.period==='night'?0x152747:0xffffff);
+   }
+   if(['auto','eco','full'].includes(patch.quality)){
+     options.quality=patch.quality;
+     options.low=patch.quality==='eco'||patch.quality==='auto'&&(mobile||navigator.hardwareConcurrency<=4||navigator.deviceMemory<=4);
+     qualityChanged=performance.now()/1000;slowSamples=0;resize();
+   }
+   if(typeof patch.first==='boolean'){options.first=patch.first;snapCamera=true;resize()}
+   if(typeof patch.crowd==='boolean')options.crowd=patch.crowd;
+   dirty=true;
+  },
   pick(x,y){const box=renderer.domElement.getBoundingClientRect();pointer.set((x-box.left)/box.width*2-1,-(y-box.top)/box.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(shops.filter(m=>m.visible))[0],other=customWorld.pick(ray);if(other&&(!hit||other.distance<hit.distance)){onFacility?.(other.facilityId||'asset:'+other.assetId);return;}if(hit&&hit.object.userData.pickIds[hit.faceIndex]){onFacility?.(hit.object.userData.pickIds[hit.faceIndex]);return;}if(overview){const p=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-hall.floors[currentFloor].height),new T.Vector3());if(p){const n=nearestCell(index,p.x,p.z);if(n>=0&&Math.hypot(hall.walk.points[n][0]-p.x,hall.walk.points[n][2]-p.z)<2.3)onPosition?.(hall.walk.pointIds[n]);}}},
   showRoute(plan){routeDisplay.show(plan);dirty=true;},
   clearRoute(){routeDisplay.clear();dirty=true;},
@@ -74,6 +103,12 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
   tick({self,people,time,dt,active}){
    if(disposed)return;lastTick={self,people,time};let unsettled=false;
    if(overview){const f=hall.floors[currentFloor],e=f.extent,w=e[2]-e[0],d=e[3]-e[1],cx=(e[0]+e[2])/2,cz=(e[1]+e[3])/2,halfFov=Math.min(camera.fov*Math.PI/360,Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),range=Math.hypot(w,d)/2/Math.sin(halfFov)*1.04*overviewZoom;desired.set(.25,.95,.48).normalize().multiplyScalar(range).add(new T.Vector3(cx,f.height,cz));look.set(cx,f.height,cz);}
+   else if(options.first&&!self.inTransit){
+    const yaw=self.cameraYaw??self.yaw,eye=(self.y||0)+Math.min(1.68,Math.max(1.12,actors.height(self)*.95))+(self.jump||0);
+    desired.set(self.x,eye,self.z);
+    look.set(self.x+Math.sin(yaw),eye-Math.tan(self.pitch),self.z-Math.cos(yaw));
+    snapCamera=true;
+   }
    else if(self.inTransit){
     desired.set(self.x,(self.y||0)+1.55,self.z);look.set(self.x+Math.sin(self.yaw)*2,(self.y||0)+1.4,self.z-Math.cos(self.yaw)*2);
    }else{
@@ -84,18 +119,26 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
     cameraCollision.clip(look,desired,desired);
    }
    if(snapCamera){camera.position.copy(desired);snapCamera=false;}
-   const gap=camera.position.distanceToSquared(desired);unsettled=gap>.00003;camera.position.lerp(desired,Math.min(1,dt*9));if(!overview&&!self.inTransit)cameraCollision.clip(look,camera.position,camera.position);camera.lookAt(look);
+   const gap=camera.position.distanceToSquared(desired);unsettled=gap>.00003;camera.position.lerp(desired,Math.min(1,dt*9));if(!overview&&!self.inTransit&&!options.first)cameraCollision.clip(look,camera.position,camera.position);camera.lookAt(look);
    const state=people.map(p=>[p.id,p.floor,p.x.toFixed(3),(p.y||0).toFixed(3),p.z.toFixed(3),p.yaw.toFixed(3),p.pose,p.color,p.character,p.heldItem,p.npcRole,(p.jump||0).toFixed(3)].join(',')).join('|');if(state!==lastActorState){dirty=true;lastActorState=state;}
    const closeCamera=!overview&&Math.hypot(camera.position.x-self.x,camera.position.z-self.z)<1.1;actors.update(people.filter(p=>(!p.floor||p.floor===currentFloor)&&(!p.self||!overview&&!closeCamera)).sort((a,b)=>Number(!!b.self||b.npcRole==='staff')-Number(!!a.self||a.npcRole==='staff')),time);
    frames++;frameMs+=dt*1000;
    if(!overview&&time-detailFocusAt>=.6){detailFocusAt=time;detailRayEnd.copy(look).sub(camera.position).normalize().multiplyScalar(16).add(camera.position);detailFocus=cameraCollision.clip(camera.position,detailRayEnd,detailRayHit)?{x:detailRayHit.x,y:detailRayHit.y,z:detailRayHit.z}:null;}
    details.update(camera.position,time,overview,currentFloor,self.inTransit,detailFocus);markers.update(camera);
-   if(active||unsettled||dirty){renderer.render(scene,camera);renderCount++;dirty=false;}
+   const animate=!overview&&options.crowd&&!document.querySelector('dialog[open]');
+   if((active||unsettled||dirty||animate)&&(!options.low||time-lastDraw>.031||time<lastDraw)){
+     draw(time,self);renderCount++;dirty=false;
+   }
    if(!lastStats)lastStats=time;
-   if(time-lastStats>1){const elapsed=time-lastStats;onStats?.({fps:Math.round(frames/elapsed),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,renders:Math.round(renderCount/elapsed),detailTextures:details.count(),mobile});lastStats=time;frames=frameMs=renderCount=0;}
+   if(time-lastStats>1){const elapsed=time-lastStats;
+    if(!overview&&animate&&!options.low&&options.quality==='auto'&&time-qualityChanged>2){
+     slowSamples=frames/elapsed<29?slowSamples+1:0;
+     if(slowSamples>=2){options.low=true;resize()}
+    }
+    onStats?.({fps:Math.round(frames/elapsed),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,renders:Math.round(renderCount/elapsed),detailTextures:details.count(),mobile});lastStats=time;frames=frameMs=renderCount=0;}
   },
   labels(people){return people.map(p=>{projected.set(p.x,(p.y||0)+actors.height(p)+.16+(p.jump||0),p.z).project(camera);return {id:p.id,x:(projected.x*.5+.5)*host.clientWidth,y:(-projected.y*.5+.5)*host.clientHeight,visible:(!p.floor||p.floor===currentFloor)&&projected.z>-1&&projected.z<1&&Math.abs(projected.x)<1&&Math.abs(projected.y)<1&&Math.hypot(p.x-camera.position.x,p.z-camera.position.z)<23,npc:p.npc,self:p.self};});},
   invalidate(){dirty=true;},
-  dispose(){disposed=true;observer.disconnect();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});daySky.dispose();eveningSky.dispose();renderer.dispose();renderer.domElement.remove();},
+  dispose(){disposed=true;observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});daySky.dispose();eveningSky.dispose();renderer.dispose();renderer.domElement.remove();},
  };
 }

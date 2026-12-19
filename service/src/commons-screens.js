@@ -1,25 +1,76 @@
 import * as T from 'three';
-import config from '../app/seoul-platform111.json' with {type:'json'};
-import windowLayout from '../app/seoul-platform111-window.json' with {type:'json'};
-import {platform111Spans,platform111MessageRepeat} from '../app/seoul-platform111.js';
-import {PLATFORM111_MEDIA,acquirePlatformSlides} from '../app/platform111-slides.js';
-export async function createCommonsScreens(scene,hall,onChange){
- const loader=new T.TextureLoader();
- const images={...PLATFORM111_MEDIA.images,message:PLATFORM111_MEDIA.message,tids:'/data/commons/screens/departures.webp'};
- const textures=Object.fromEntries(await Promise.all(Object.entries(images).map(async ([key,url])=>{
-  const texture=await loader.loadAsync(url);texture.colorSpace=T.SRGBColorSpace;return [key,texture];
- })));
- const meshes=[],media=[];
- for(const layout of [config,windowLayout])for(const s of [config.media,config.tids]){const positions=[],uv=[],indices=[];for(const span of platform111Spans(s,layout)){const offset=positions.length/3,a=span.a,b=span.b,c=b.map((v,i)=>v+(i===2?layout.height:0)),d=a.map((v,i)=>v+(i===2?layout.height:0));for(const p of [a,b,c,d])positions.push(p[0]-hall.origin.east0,p[2]-hall.origin.up0,hall.origin.north0-p[1]);const scale=1/(s.end-s.start),u0=(span.start-s.start)*scale,u1=(span.end-s.start)*scale;uv.push(u0,0,u1,0,u1,1,u0,1);indices.push(offset,offset+1,offset+2,offset,offset+2,offset+3);}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);const material=new T.MeshBasicMaterial({map:textures[s===config.media?layout.floor:'tids'],side:T.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),mesh=new T.Mesh(g,material);mesh.renderOrder=2;mesh.userData.floor=layout.floor;scene.add(mesh);meshes.push(mesh);
-  if(s===config.media){
-   const message=textures.message.clone();message.wrapS=T.RepeatWrapping;message.repeat.x=platform111MessageRepeat(layout);message.needsUpdate=true;
-   media.push({mesh,photo:textures[layout.floor],message});
+import {
+  PLATFORM111, PLATFORM111_SURFACES, platform111Spans, platform111VisibleOnFloor,
+} from '../app/seoul-platform111.js';
+
+// Match the Cesium mesh one span at a time. The UV origin is at the corner
+// end, so the departure display is always on the right when facing the wall.
+function panelGeometry(surface,origin){
+  const positions=[],uv=[],indices=[];
+  const scale=1/(surface.end-surface.start);
+  for(const span of platform111Spans(surface)){
+    const offset=positions.length/3;
+    const {a,b}=span;
+    for(const [point,height] of [[a,0],[b,0],[b,PLATFORM111.height],[a,PLATFORM111.height]]){
+      positions.push(point[0]-origin.east0,point[2]-origin.up0+height,origin.north0-point[1]);
+    }
+    const u0=(span.start-surface.start)*scale,u1=(span.end-surface.start)*scale;
+    uv.push(u0,0,u1,0,u1,1,u0,1);
+    indices.push(offset,offset+1,offset+2,offset,offset+2,offset+3);
   }
- }
- const playback=acquirePlatformSlides(scene,index=>{for(const {mesh,photo,message} of media)mesh.material.map=index?message:photo;onChange();});
- return {
-  setVisibility(floor){for(const mesh of meshes)mesh.visible=mesh.userData.floor===floor;playback.setActive(media.some(({mesh})=>mesh.visible));onChange();},
-  dispose(){playback.destroy();for(const mesh of meshes){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();}for(const {message} of media)message.dispose();for(const t of Object.values(textures))t.dispose();},
- };
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export async function createCommonsScreens(scene,hall,onChange){
+  const loader=new T.TextureLoader();
+  const meshes=[],textures=[];
+  let disposed=false;
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    for(const mesh of meshes){
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    for(const texture of textures)texture.dispose();
+  }
+  try{
+    // No carousel or shared texture between the two independent surfaces.
+    const results=await Promise.allSettled(PLATFORM111_SURFACES.map(s=>loader.loadAsync(s.image)));
+    for(const item of results)if(item.status==='fulfilled')textures.push(item.value);
+    const failure=results.find(item=>item.status==='rejected');
+    if(failure)throw failure.reason;
+    for(const [i,surface] of PLATFORM111_SURFACES.entries()){
+      const texture=textures[i];
+      texture.colorSpace=T.SRGBColorSpace;
+      texture.anisotropy=4;
+      const material=new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,toneMapped:false,
+        polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+      const mesh=new T.Mesh(panelGeometry(surface,hall.origin),material);
+      mesh.renderOrder=2;
+      mesh.userData={floor:PLATFORM111.floor,assetId:PLATFORM111.id,surfaceId:surface.id};
+      meshes.push(mesh);
+      scene.add(mesh);
+    }
+    return {
+      meshes,
+      setVisibility(floor){
+        if(disposed)return;
+        const show=platform111VisibleOnFloor(floor);
+        if(meshes.every(mesh=>mesh.visible===show))return;
+        for(const mesh of meshes)mesh.visible=show;
+        onChange?.();
+      },
+      dispose,
+    };
+  }catch(error){
+    dispose();
+    throw error;
+  }
 }

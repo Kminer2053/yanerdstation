@@ -18,3 +18,265 @@
 @media(max-width:720px){.fourcut-app{width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px);border-radius:18px}.fc-header{padding:14px 18px}.fc-header h2{font-size:22px}.fc-layout{display:flex;flex-direction:column;height:calc(100% - 79px);overflow:auto}.fc-options{overflow:visible;border-right:0;border-bottom:1px solid #dbe4db;padding:16px;flex-shrink:0}.fc-frame-list{display:flex;overflow:auto;gap:7px;padding-bottom:4px}.fc-frame-list button{flex:0 0 135px}.fc-options h3{margin:16px 0 8px}.fc-main{overflow:visible;padding:16px;flex-shrink:0}.fc-stage{height:56dvh;max-height:560px}.fc-local{margin:8px 0}.fc-footnote{padding-bottom:8px}}
 
 .fc-note a{color:#275d4f;text-decoration:underline;text-underline-offset:2px}
+
+/* Keep the travel tools named and reachable inside a compact disclosure. */
+#commons > .toolbar {
+  display: flex;
+  grid-template-columns: none;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: calc(100% - 48px);
+  z-index: 6;
+}
+
+#commons .toolbar .tools-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 16px;
+  font-size: 26px;
+  line-height: 1;
+  text-align: center;
+}
+
+#commons .tools-toggle[aria-expanded="true"] {
+  background: var(--forest);
+  color: #fff;
+  border-color: var(--forest);
+}
+
+#commons .tools-toggle > span {
+  display: block;
+  margin: 0;
+}
+
+#commons .travel-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 232px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100dvh - 176px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  padding: 8px;
+  border: 1px solid #fff;
+  border-radius: 18px;
+  background: #f8f6eff5;
+  box-shadow: 0 12px 36px #18372c26;
+  backdrop-filter: blur(14px);
+}
+
+#commons .travel-tools button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  box-shadow: none;
+}
+
+#commons .travel-tools button > span {
+  display: inline;
+  min-width: 0;
+  margin-left: 9px;
+  overflow-wrap: anywhere;
+}
+
+#commons .travel-tools button small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 400;
+  color: #647b60;
+}
+
+body:not([data-entered="true"]) #commons > .toolbar {
+  display: none;
+}
+
+/* Natural-height rows keep mobile notices below the movement controls.
+   Hidden notices occupy no row, including a toast without its .on state. */
+@media (max-width: 650px), (max-width: 950px) and (max-height: 500px) {
+  #commons {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) repeat(7, auto);
+    min-height: 0;
+    padding: 0 max(12px, env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  #commons > .toolbar {
+    top: calc(78px + env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    max-width: calc(100% - 24px);
+  }
+
+  #commons .travel-tools {
+    max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-height: min(60dvh, calc(100dvh - 158px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+
+  #commons > #move-pad,
+  #commons > .play-actions,
+  #commons > .connection-prompt,
+  #commons > .travel-status,
+  #commons > .nearby-prompt,
+  #commons > #toast,
+  #commons > .world-caption {
+    position: relative;
+    inset: auto;
+    grid-column: 1;
+    min-width: 0;
+    max-width: 100%;
+    transform: none;
+  }
+
+  #commons > #move-pad {
+    grid-row: 2;
+    align-self: end;
+    justify-self: start;
+    width: 88px;
+    height: 88px;
+    margin-bottom: 4px;
+  }
+
+  #commons > .play-actions {
+    grid-row: 2;
+    align-self: end;
+    justify-self: end;
+    gap: 5px;
+    margin-bottom: 4px;
+  }
+
+  #commons > .play-actions > button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+
+  #commons > .connection-prompt,
+  #commons > .travel-status,
+  #commons > .nearby-prompt {
+    width: 100%;
+    margin-top: 6px;
+    padding: 10px 12px;
+    gap: 10px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #commons > .connection-prompt {
+    grid-row: 4;
+  }
+
+  #commons > .travel-status {
+    grid-row: 5;
+  }
+
+  #commons > .nearby-prompt {
+    grid-row: 6;
+  }
+
+  #commons > .connection-prompt > div,
+  #commons > .nearby-prompt > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  #commons > .connection-prompt span,
+  #commons > .nearby-prompt div > span {
+    max-width: none;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  #commons > .connection-prompt strong,
+  #commons > .nearby-prompt strong {
+    font-size: 14px;
+  }
+
+  #commons > .connection-prompt button,
+  #commons > .nearby-prompt button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    max-width: 48%;
+    padding: 8px 10px;
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  #commons > #toast {
+    display: none;
+    grid-row: 7;
+    width: 100%;
+    margin-top: 6px;
+    padding: 10px 12px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  #commons > #toast.on {
+    display: block;
+    transform: none;
+  }
+
+  #commons > .world-caption {
+    grid-row: 8;
+    justify-self: start;
+    width: max-content;
+    margin-top: 6px;
+    line-height: 1.5;
+  }
+
+  #commons > .world-caption #world-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #commons > .world-caption .live-dot,
+  #commons > .world-caption button {
+    flex-shrink: 0;
+  }
+}
+
+@media (min-width: 651px) and (max-width: 950px) and (max-height: 500px) {
+  #commons > .journey-hud {
+    top: 78px;
+    left: 142px;
+    width: 230px;
+    padding: 8px 12px;
+  }
+
+  #commons .journey-progress {
+    margin: 6px 0;
+  }
+}
+
+#graphics-dialog { width:min(400px, 92vw); max-height:84dvh; overflow:auto; }
+#graphics-dialog h2 { margin:0; font-size:22px; }
+#graphics-dialog h3 { margin:20px 0 8px; font-size:16px; }
+#graphics-dialog p { font-size:16px; line-height:1.6; word-break:keep-all; }
+#graphics-dialog .graphics-row { display:flex; gap:6px; }
+#graphics-dialog .graphics-row button { flex:1; min-height:46px; padding:8px; font-size:15px; }
+#graphics-dialog .graphics-row button[aria-pressed="true"] { color:white; background:#213e35; border-color:#213e35; }
+#travel-tools #period-label { display:block; font-size:13px; margin-top:2px; opacity:.8; }

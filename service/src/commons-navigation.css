@@ -19,3 +19,36 @@
  color:#193e34;
  font:inherit;
 }
+
+/* Share the mobile notice stack with floor changes, missions and toasts. */
+@media (max-width: 650px), (max-width: 950px) and (max-height: 500px) {
+  #commons > .walking-prompt {
+    position: relative;
+    inset: auto;
+    grid-column: 1;
+    grid-row: 3;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 6px;
+    padding: 10px 12px;
+    gap: 10px;
+    transform: none;
+    font-size: 14px;
+  }
+
+  #commons > .walking-prompt > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #commons > .walking-prompt > button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    max-width: 48%;
+    padding: 8px 10px;
+    font-size: 14px;
+    white-space: normal;
+  }
+}

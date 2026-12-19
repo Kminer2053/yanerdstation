@@ -1,6 +1,6 @@
 import './commons.css';
 import './commons-navigation.css';
-import {PALETTE,SPAWN,makeIndexes,validPoint,groundAt,slide,traversable,nearestCell,pathTo,shortAngle,directedConnections,relocationNode,sampleTravel,travelDuration} from './commons-core.js';
+import {PALETTE,SPAWN,makeIndexes,validPoint,groundAt,slide,traversable,nearestCell,shortAngle,directedConnections,relocationNode,sampleTravel,travelDuration} from './commons-core.js';
 import {createCommonsWorld} from './commons-world.js';
 import {createPresence} from './commons-presence.js';
 import {gamePlaces,gameRoomVersion} from './commons-game-core.js';
@@ -11,20 +11,54 @@ import {orbitPerson,viewPersonFront,movementFromCamera} from './commons-camera-c
 import {PLATFORM111_MEDIA} from '../app/platform111-slides.js';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),floorLabel=f=>f==='2F'?'2층':f==='3F'?'3층':f;
 $('platform111-credit').innerHTML=PLATFORM111_MEDIA.creditHtml;
-const self={id:'self',self:true,floor:'2F',x:SPAWN[0],y:0,z:SPAWN[1],yaw:Math.PI,cameraYaw:Math.PI,pitch:0,color:0,character:rememberedCharacter(),heldItem:'',pose:'idle',jump:0,moving:false,travel:null};
-let hall,architecture,custom,indexes,world,presence,navigation,adventure,gameSpots=[],guides=[],places=[],entered=false,overview=true,npcsOn=false,npcs=[],selected=null,selectedPosition=null,nearConnection=null,connections=[],moveBusy=false,connectionPending=false,cameraFollow=true,frontView=false,moveRequest=0,listFloor='all',jumpAt=-10,poseUntil=0,toastTimer,room=null,raf=0;
+const self={id:'self',self:true,floor:'2F',x:SPAWN[0],y:0,z:SPAWN[1],yaw:2.30,cameraYaw:2.30,pitch:-.48,color:0,character:rememberedCharacter(),heldItem:'',pose:'idle',jump:0,moving:false,travel:null};
+let hall,architecture,custom,indexes,world,presence,navigation,adventure,gameSpots=[],guides=[],places=[],entered=false,overview=true,npcsOn=true,selected=null,selectedPosition=null,nearConnection=null,connections=[],moveBusy=false,connectionPending=false,cameraFollow=true,frontView=false,moveRequest=0,listFloor='all',jumpAt=-10,poseUntil=0,toastTimer,room=null,raf=0;
 const keys=new Set(),stick={x:0,y:0,pointer:null},look={pointer:null,x:0,y:0,startX:0,startY:0},remote=new Map(),labels=new Map();
 const invitation=new URLSearchParams(location.search).get('room'),invite=/^[a-f0-9]{24}$/.test(invitation||'')?invitation:null;
 const destinationPreference=createDestinationPreference();
 const elapsed=(travel,now)=>travel?(travel.elapsedMs||0)+Math.max(0,now-(travel.receivedAt??now)):0;
 const travelling=()=>!!self.travel&&elapsed(self.travel,performance.now())<self.travel.durationMs;
-const blocked=()=>!entered||overview||moveBusy||travelling()||!!document.querySelector('dialog[open]')||document.hidden;
+const blocked=()=>!entered||overview||moveBusy||travelling()||!!document.querySelector('dialog[open]')||!$('travel-tools').hidden||document.hidden;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('on'),4500);}
 function clearInput(){keys.clear();stick.x=stick.y=0;stick.pointer=null;$('stick').style.transform='';look.pointer=null;}
+const travelTools = $('travel-tools');
+const toolsToggle = $('tools-toggle');
+
+function setTravelToolsOpen(open, returnFocus = false) {
+ if(open&&world)syncGraphics();
+ travelTools.hidden = !open;
+ toolsToggle.setAttribute('aria-expanded', String(open));
+ toolsToggle.setAttribute('aria-label', open ? '여행 도구 닫기' : '여행 도구 열기');
+ if (open) {
+  clearInput();
+  $('pose-menu').hidden = true;
+  $('pose-open').setAttribute('aria-expanded', 'false');
+ }
+ if (returnFocus) toolsToggle.focus({preventScroll: true});
+}
+
+toolsToggle.addEventListener('click', () => setTravelToolsOpen(travelTools.hidden));
+travelTools.addEventListener('click', event => {
+ if (!event.target.closest('button')) return;
+ setTravelToolsOpen(false, true);
+}, true);
+document.addEventListener('pointerdown', event => {
+ if (!travelTools.hidden && !event.target.closest('.toolbar')) setTravelToolsOpen(false);
+});
+document.addEventListener('keydown', event => {
+ if (event.key !== 'Escape' || travelTools.hidden) return;
+ event.preventDefault();
+ event.stopPropagation();
+ setTravelToolsOpen(false, true);
+}, true);
+document.addEventListener('focusin', event => {
+ if (!travelTools.hidden && !event.target.closest('.toolbar')) setTravelToolsOpen(false);
+});
+
 function markOrbit(){cameraFollow=false;frontView=false;const front=$('front-view');if(front){front.setAttribute('aria-pressed','false');front.innerHTML='☺ <span>내 정면 보기</span>';}}
 function updateFloorControls(){
  for(const b of document.querySelectorAll('[data-floor]')){b.setAttribute('aria-pressed',String(b.dataset.floor===self.floor));b.disabled=moveBusy||travelling()||!world;}
- $('world-label').textContent=floorLabel(self.floor)+' · 등록 기준본 · 경량 재구성';
+ $('world-label').textContent=floorLabel(self.floor)+' · '+({noon:'한낮',golden:'노을',night:'야간'}[world?.graphics?.period]||'노을')+' · '+(world?.graphics?.low?'경량':'고화질');
 }
 function view(on){overview=on;document.body.dataset.overview=String(on);world?.setOverview(on);$('view-toggle').innerHTML=on?'♙ <span>산책 시점</span>':'▧ <span>공간 조망</span>';clearInput();}
 function start(){entered=true;document.body.dataset.entered='true';view(false);$('scene').focus({preventScroll:true});}
@@ -133,7 +167,7 @@ function renderLabels(people){
 }
 function initNpc(){
  guides=makeGuidePeople(hall,indexes,gameSpots);
- npcs=[];for(const [floor,ix]of Object.entries(indexes)){const cells=ix.nodes.filter(i=>validPoint(ix,hall.walk.points[i][0],hall.walk.points[i][2]));for(let i=0;i<3&&cells.length;i++){const p=hall.walk.points[cells[(i*73+24)%cells.length]];npcs.push({id:'npc-'+floor+'-'+i,npc:true,floor,x:p[0],y:p[1],z:p[2],yaw:0,color:0,pose:'idle',moving:false,path:[],target:0,nextPlan:0});}}
+
 }
 function visualPerson(person,now){
  if(!person.travel)return person;const sampled=sampleTravel(person.travel,elapsed(person.travel,now));return sampled?{...person,...sampled,moving:true,jump:0,inTransit:true}:person;
@@ -154,11 +188,8 @@ function frame(now){
  const people=[visualPerson(self,now)],alive=new Set();for(const p of presence.peers(now)){
   alive.add(p.id);let r=remote.get(p.id);if(!r||r.floor!==p.floor){r={...p,y:p.y??groundAt(indexes[p.floor],p.x,p.z)};remote.set(p.id,r);}const gap=Math.hypot(r.x-p.x,r.z-p.z);r.x+=(p.x-r.x)*Math.min(1,dt*6);r.z+=(p.z-r.z)*Math.min(1,dt*6);r.y=p.y??groundAt(indexes[p.floor],p.x,p.z);r.yaw+=shortAngle(r.yaw,p.yaw)*Math.min(1,dt*7);r.color=p.color;r.character=p.character;r.heldItem=p.heldItem||'';r.pose=p.pose;r.moving=gap>.05;r.jump=p.pose==='jump'?.28:0;r.travel=p.travel?{...p.travel,receivedAt:p.receivedAt,fromFloor:Object.keys(hall.floors).sort((a,b)=>Math.abs(hall.floors[a].height-p.travel.path[0][1])-Math.abs(hall.floors[b].height-p.travel.path[0][1]))[0],toFloor:p.floor}:null;people.push(visualPerson(r,now));
  }for(const id of remote.keys())if(!alive.has(id))remote.delete(id);
- people.push(...guides.filter(p=>p.floor===self.floor));if(npcsOn)for(const n of npcs){
-  if(n.floor!==self.floor)continue;const ni=indexes[n.floor];if((!n.path.length||n.target>=n.path.length)&&time>=n.nextPlan){const goal=ni.nodes[Math.floor((time*.07+Number(n.id.at(-1))*.197)%1*ni.nodes.length)];n.path=pathTo(ni,nearestCell(ni,n.x,n.z),goal);n.target=1;n.nextPlan=time+4;}
-  const p=n.path[n.target];n.moving=!!p;if(p){const dist=Math.hypot(p[0]-n.x,p[2]-n.z),step=Math.min(dist,dt*.85);if(dist>.01){n.yaw=Math.atan2(p[0]-n.x,-(p[2]-n.z));n.x+=(p[0]-n.x)/dist*step;n.z+=(p[2]-n.z)/dist*step;n.y=groundAt(ni,n.x,n.z);}if(dist<.08)n.target++;}people.push(n);
- }
- const active=self.moving||self.jump>0||self.pose==='wave'||!!self.travel||people.some(p=>!p.self&&(p.moving||p.pose==='wave'||p.pose==='jump'||p.travel))||npcsOn;
+ people.push(...guides.filter(p=>p.floor===self.floor));
+ const active=self.moving||self.jump>0||self.pose==='wave'||!!self.travel||people.some(p=>!p.self&&(p.moving||p.pose==='wave'||p.pose==='jump'||p.travel));
  try{world.tick({self:people[0],people,time,dt,active});renderLabels(people);connectionUI(now);adventure.update({available:!blocked()&&!navigation.active&&presence.canMove(),people,time});}catch(e){cancelAnimationFrame(raf);presence.leave();$('loading').hidden=false;$('loading-note').textContent='3D 화면을 계속 그리지 못했어요. 다시 불러와 주세요.';$('retry').hidden=false;console.error('서울역 렌더링 실패',e);}
 }
 function inputs(){
@@ -175,15 +206,15 @@ function inputs(){
 }
 function initNavigation(){
  const prompt=document.createElement('aside');prompt.id='walking-prompt';prompt.className='walking-prompt';prompt.hidden=true;prompt.setAttribute('aria-label','목적지까지 걷기');const caption=document.createElement('span'),stop=document.createElement('button');stop.type='button';stop.textContent='걷기 멈추기';prompt.append(caption,stop);$('commons').append(prompt);stop.onclick=()=>{moveRequest++;navigation.cancel('manual');toast('걷기를 멈췄어요. 직접 움직이거나 다른 목적지를 고를 수 있어요.');};
- const front=document.createElement('button');front.id='front-view';front.type='button';front.title='V 키 또는 이 버튼으로 내 캐릭터의 정면을 봅니다. 화면 드래그는 시점만 회전합니다.';front.setAttribute('aria-label','내 캐릭터 정면 보기');front.setAttribute('aria-pressed','false');front.innerHTML='☺ <span>내 정면 보기</span>';$('view-toggle').before(front);front.onclick=()=>{if(moveBusy||travelling())return;view(false);frontView=!frontView;cameraFollow=!frontView;viewPersonFront(self,frontView);front.setAttribute('aria-pressed',String(frontView));front.innerHTML=frontView?'↶ <span>뒤에서 보기</span>':'☺ <span>내 정면 보기</span>';world.invalidate();};
+ const front=document.createElement('button');front.id='front-view';front.type='button';front.title='V 키 또는 이 버튼으로 내 캐릭터의 정면을 봅니다. 화면 드래그는 시점만 회전합니다.';front.setAttribute('aria-label','내 캐릭터 정면 보기');front.setAttribute('aria-pressed','false');front.innerHTML='☺ <span>내 정면 보기</span>';$('view-toggle').before(front);front.onclick=()=>{if(moveBusy||travelling())return;setFirst(false);view(false);frontView=!frontView;cameraFollow=!frontView;viewPersonFront(self,frontView);front.setAttribute('aria-pressed',String(frontView));front.innerHTML=frontView?'↶ <span>뒤에서 보기</span>':'☺ <span>내 정면 보기</span>';world.invalidate();};
  navigation=createWalkNavigation({hall,indexes,getSelf:()=>self,onConnection:travelConnection,onRoute:plan=>world.showRoute(plan),onState:state=>{prompt.hidden=!state.active;if(state.active)caption.textContent=state.target.label+'까지 경로를 따라 걷는 중';if(state.arrived)world.clearRoute();}});
 }
 async function boot(){
  try{
   const responses=await Promise.all(['/data/commons/hall.json','/data/commons/architecture.json','/data/commons/custom.json'].map(url=>fetch(url,{cache:'no-cache'})));if(responses.some(r=>!r.ok))throw Error('공간 자료를 불러오지 못했어요.');[hall,architecture,custom]=await Promise.all(responses.map(r=>r.json()));if(architecture.hallVersion!==hall.version||custom.hallVersion!==hall.version)throw Error('공간 자료의 버전이 다릅니다. 새로 열어 주세요.');indexes=makeIndexes(hall,architecture,custom);$('revision').textContent=hall.revision;
   const spawn=hall.floors['2F'].spawn;self.x=spawn[0];self.y=spawn[1];self.z=spawn[2];collectPlaces();connections=directedConnections(hall);gameSpots=gamePlaces(hall,custom,indexes);
-  world=await createCommonsWorld({host:$('scene'),hall,architecture,custom,indexes,onFacility:showFacility,onPosition:requestPosition,onError:toast,onStats:s=>{$('stats').textContent=`${s.renders} 렌더/초 · 화면 루프 ${s.fps}Hz\n${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} 삼각형\n텍스처 ${s.textures} · 도형 ${s.geometries}\n${floorLabel(self.floor)} · ${self.moving?'이동':'정지'} · (${self.x.toFixed(1)}, ${self.z.toFixed(1)})m\n정지 중에는 필요할 때만 렌더링`;}});
-  world.setFloor(self.floor);world.setOverview(true);presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
+  world=await createCommonsWorld({host:$('scene'),hall,architecture,custom,indexes,onFacility:showFacility,onPosition:requestPosition,onError:toast,onStats:s=>{updateFloorControls();$('stats').textContent=`${s.renders} 렌더/초 · 화면 루프 ${s.fps}Hz\n${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} 삼각형\n텍스처 ${s.textures} · 도형 ${s.geometries}\n${floorLabel(self.floor)} · ${self.moving?'이동':'정지'} · (${self.x.toFixed(1)}, ${self.z.toFixed(1)})m\n정지 중에는 필요할 때만 렌더링`;}});
+  world.setFloor(self.floor);world.setOverview(true);syncGraphics();presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
   $('loading').hidden=true;roomState({connected:false});previous=performance.now();raf=requestAnimationFrame(frame);if(invite)openRoom();
  }catch(e){$('loading-note').textContent=e.message||'이 기기에서 3D 공간을 준비하지 못했어요.';$('retry').hidden=false;}
 }
@@ -202,8 +233,50 @@ $('facilities-open').addEventListener('click',()=>{$('facility-info').hidden=tru
 for(const control of document.querySelectorAll('[data-destination-mode]'))control.addEventListener('change',()=>{destinationPreference.set(control.value);refreshDestinationControls();});
 $('facility-move').addEventListener('click',async()=>{const facility=selected,target=facility&&nodeForFacility(facility),asset=facility&&custom.assets.find(a=>a.id===facility.assetId),focus=facility?.reference?.focus,size=asset?.size||[focus?.surfaceWidth,0,focus?.surfaceHeight],mode=destinationPreference.mode;if(!target)return;$('facility-info').hidden=true;await moveNode(target.id,{mode,face:asset?.position||facility.point,faceSize:size,label:facility.name,message:facility.name+(mode==='teleport'?' · 순간이동으로 도착했어요.':' · 걸어서 도착했어요.')});});
 $('ride-connection').addEventListener('click',rideConnection);
-$('view-toggle').addEventListener('click',()=>{if(!moveBusy&&!travelling())view(!overview);});$('light-toggle').addEventListener('click',()=>{$('light-toggle').innerHTML=world.light()?'☾ <span>노을</span>':'☀ <span>주광</span>';});
-$('npc-toggle').addEventListener('click',()=>{npcsOn=!npcsOn;$('npc-toggle').setAttribute('aria-pressed',String(npcsOn));$('npc-toggle').innerHTML=`♙ <span>모의 산책자 ${npcsOn?'켬':'끔'}</span>`;world.invalidate();});
+$('view-toggle').addEventListener('click',()=>{if(!moveBusy&&!travelling())view(!overview);});
+const displayNames={noon:'한낮',golden:'노을',night:'야간'};
+function setFirst(on){
+ if(on){frontView=false;$('front-view').setAttribute('aria-pressed','false');$('front-view').innerHTML='☺ <span>내 정면 보기</span>'}
+ self.pitch=on?0:-.35;
+ world.setGraphics({first:on});
+ $('eye-view').setAttribute('aria-pressed',String(on));
+ $('eye-label').textContent=on?'캐릭터 시점으로':'1인칭으로 보기';
+}
+$('eye-view').onclick=()=>{if(!travelling()&&!moveBusy){view(false);setFirst(!world.graphics.first)}};
+$('tids-view').onclick=async()=>{
+ if(moveBusy||travelling())return;
+ const floor=self.floor,up=floor==='3F',portrait=innerWidth<innerHeight,node=nearestCell(indexes[floor],12,up?(portrait?10:12):(portrait?8:14));
+ if(node<0)return;
+ for(const id of ['facility-info','facility-panel','bag-panel','passport-panel'])$(id).hidden=true;
+ const ok=await moveNode(hall.walk.pointIds[node],{mode:'teleport',label:'플랫폼111'});
+ if(!ok)return;
+ view(false);setFirst(true);cameraFollow=true;
+ // Aim between the two endpoint bearings. The panel curves toward us on
+ // its left, so the physical midpoint clips a few pixels on narrow phones.
+ const left=Math.atan2(21.01-self.x,28.35-self.z);
+ const right=Math.atan2(2.24-self.x,31.63-self.z);
+ self.cameraYaw=self.yaw=Math.PI-(left+right)/2;
+ self.pitch=-Math.atan2(6.79-self.y-1.6,Math.hypot(self.x-11.63,self.z-30.23));
+ world.invalidate();
+ toast('열차행선안내 · 2026년 9월 11일 촬영 화면입니다. 실시간 운행 정보가 아닙니다.');
+};
+function syncGraphics(){
+ const v=world.graphics;
+ $('period-label').textContent=displayNames[v.period]+' · '+(v.low?'경량':'고화질');
+ for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===v.period));
+ for(const b of document.querySelectorAll('[data-quality]'))b.setAttribute('aria-pressed',String(b.dataset.quality===v.quality));
+ updateFloorControls();
+}
+$('light-toggle').onclick=()=>{clearInput();syncGraphics();$('graphics-dialog').showModal()};
+for(const b of document.querySelectorAll('[data-period],[data-quality]'))b.onclick=()=>{
+ world.setGraphics(b.dataset.period?{period:b.dataset.period}:{quality:b.dataset.quality});
+ syncGraphics();$('graphics-dialog').close();
+ if(overview)view(false);
+};
+$('npc-toggle').addEventListener('click',()=>{
+ npcsOn=!npcsOn;world.setGraphics({crowd:npcsOn});$('npc-toggle').setAttribute('aria-pressed',String(npcsOn));
+ $('npc-toggle').innerHTML='♙ <span>모의 산책자 '+(npcsOn?'켬':'끔')+'</span>';
+});
 $('stats-toggle').addEventListener('click',()=>{$('stats').hidden=!$('stats').hidden;$('stats-toggle').setAttribute('aria-expanded',String(!$('stats').hidden));});
 $('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump();});$('jump').addEventListener('click',jump);$('wave').addEventListener('click',()=>pose('wave'));
 $('pose-open').addEventListener('click',()=>{$('pose-menu').hidden=!$('pose-menu').hidden;$('pose-open').setAttribute('aria-expanded',String(!$('pose-menu').hidden));});for(const b of document.querySelectorAll('[data-pose]'))b.addEventListener('click',()=>pose(b.dataset.pose));

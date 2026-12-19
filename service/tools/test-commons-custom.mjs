@@ -75,7 +75,7 @@ for(const p of photos.values()){
  assert(fs.existsSync('public'+p.sourceImage));assert(p.detailImage.url.startsWith('/data/commons/custom-images/'));uniqueImages.set(p.detailImage.url,p.detailImage);
 }
 for(const [url,metadata] of uniqueImages){const bytes=fs.readFileSync('public'+url),actual=await sharp(bytes).metadata();assert.equal(actual.width,metadata.width);assert.equal(actual.height,metadata.height);assert.equal(bytes.length,metadata.bytes);assert(actual.width<=1536&&actual.height<=1024);}
-assert.equal(uniqueImages.size,15);const atlas=await sharp('public'+custom.atlas).metadata();assert.equal(atlas.width,2048);assert.equal(atlas.height,2048);
+assert.equal(uniqueImages.size,16);const atlas=await sharp('public'+custom.atlas).metadata();assert.equal(atlas.width,2048);assert.equal(atlas.height,2048);
 assert.equal(custom.totals.atlasBytes,fs.statSync('public'+custom.atlas).size);
 assert.equal(custom.totals.detailBytes,[...uniqueImages.values()].reduce((sum,p)=>sum+p.bytes,0));
 for(const [floor,segments] of Object.entries(custom.barriersByFloor)){assert(segments.length>0);assert(segments.every(s=>s.length===4&&s.every(Number.isFinite)));assert.equal(segments.length,custom.totals.barrierSegments[floor]);}

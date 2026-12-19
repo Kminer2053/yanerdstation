@@ -93,7 +93,7 @@ export const INFORMATION_FACILITIES = Object.freeze([
     width: 0.68,
     depth: 0.18,
     height: 1.78,
-    defaultImage: `${DEFAULT_ASSET_ROOT}/guide-board-default.png`,
+    defaultImage: `${DEFAULT_ASSET_ROOT}/guide-board-second.png`,
     surface: { id: "display-face", width: 0.64, height: 1.44, pixelWidth: 400, pixelHeight: 900, baseOffset: 0.18 },
   }),
   facility({

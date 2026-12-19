@@ -10,7 +10,7 @@ assert.equal(stationLightingZone([-66,72,16.7]),null); // 3F must not inherit 2F
 assert.equal(stationLightingZone([999,999,10.6]),null);
 assert.equal(zoneDaylight(0),0);assert.equal(zoneDaylight(23),0);assert(zoneDaylight(12)>.95);
 assert(z.slabs.every(t=>t.every(p=>p[2]-z.ceilingDrop>13.3)));
-assert.deepEqual(PLATFORM111.tids.photoQuad,[[.58349609375,.3246527777777778],[.96923828125,.3107638888888889],[.9931640625,.5095486111111112],[.5908203125,.5251736111111112]]);
+assert.deepEqual(PLATFORM111.tids.photoQuad,[[1094,574],[2971,618],[2906,1127],[1129,1076]].map(([x,y])=>[x/4032,y/2268]));
 const h=platform111Homography(PLATFORM111.tids.photoQuad);assert(h.flat().every(Number.isFinite));
 for(const s of [PLATFORM111.media,PLATFORM111.tids]){const spans=platform111Spans(s);assert(Math.abs(spans.reduce((n,p)=>n+p.physicalLength,0)-(s.end-s.start))<.01);}
 for(const url of [PLATFORM111_FILM.poster,PLATFORM111_FILM.mp4,PLATFORM111_FILM.webm])assert(fs.statSync('public'+url).size>10000);

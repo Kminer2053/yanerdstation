@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/6132e697-503f-4393-9074-0204130b4b73
 | [철도 이용객 · 3D 내비](https://seoul.yanerdstation.kr/seoul/?role=visitor) | 출발점과 시설을 고르고 층간 경로를 확인합니다. 따라 걷기를 켜면 이동하기 전에 계단과 맞이방을 둘러볼 수 있습니다. |
 | [사업자 · 역내 상권 분석](https://seoul.yanerdstation.kr/seoul/?role=business) | 구역과 매장을 골라 시간대별 통행 흐름과 가공 매출 지표를 비교합니다. |
 | [철도기관 · 운영관리](https://seoul.yanerdstation.kr/seoul/?role=manager) | 여러 층의 이동 흐름을 보고 상황 카드에서 판단 근거와 점검 위치를 확인합니다. |
-| [COMMONS · 서울역 여행](https://seoul.yanerdstation.kr/commons/) | 2·3층 경량 지도를 혼자 걷거나 같은 방에 들어온 사람과 둘러봅니다. 여행 여권을 따라 매장과 사진 명소를 방문할 수 있습니다. |
+| [COMMONS · 서울역 여행](https://seoul.yanerdstation.kr/commons/) | 2·3층을 혼자 또는 함께 걷고 여권 미션 6개를 체험합니다. 오른쪽 위 **⋯ → 열차행선안내 보기**에서 플랫폼111을 확인하고 **시간대와 화질**에서 조명과 반사를 바꿀 수 있습니다. [현장 사진과 화면 설정](./service/docs/commons-station-light.md) |
 
 ## 현장 제보가 지도에 반영되기까지
 
@@ -41,7 +41,7 @@ yanerdstation/
 
 | 경로 | 가져온 소스 |
 | --- | --- |
-| `service/` | 서울역·랜딩 운영 Sites v83, `7e5223686a5ef694327750d196c68ef5af9a2daa` |
+| `service/` | 서울역·랜딩 운영 Sites v85, `d8398c4d3ecd84c54502233e8cbe6335b9f41cd5` |
 | `toolkit/` | 편집기 운영 Sites v26, `caaed434443036f264f9d78ac6b0936917e6dbf3` |
 | `demo/` | 2026년 11월 8일 기능 시연 편집본, 1280×720·30fps |
 

@@ -23,7 +23,8 @@ import { PHOTOBOOTH, createPhotobooth, photoboothSurface, isPhotoboothSlot } fro
 import { INFORMATION_CENTER, INFORMATION_CENTER_SURFACES, createInformationCenter,
   informationCenterSurface, informationCenterRetirementStyleConditions,
   isInformationCenterSlot, isRetiredInformationCenterSlot } from './seoul-information-center.js';
-import { PLATFORM111, PLATFORM111_WINDOW, PLATFORM111_SURFACES, createPlatform111, createPlatform111Window, platform111VisibleOnFloor, platform111Surface, isPlatform111Slot } from './seoul-platform111.js';
+import {createTicketSigns} from './seoul-ticket-signs.js';
+import { PLATFORM111, PLATFORM111_SURFACES, createPlatform111, platform111Surface, isPlatform111Slot } from './seoul-platform111.js';
 import { isRetiredPlatform111Replacement } from './seoul-platform111-retirement.js';
 import { createSeoulTruedan, TRUEDAN, TRUEDAN_FACADE } from "./seoul-truedan.js";
 import { createSeoulVworldRetirementMask } from "./seoul-vworld-retirement.js";
@@ -108,8 +109,8 @@ const vworld = {
   s11Booths: null,
   informationCenter: null,
   photobooth: null,
+  ticketSigns: null,
   platform111: null,
-  platform111Window: null,
   openingGuardrail: null,
   gtxWallPhoto: null,
   seoulRetirementMask: null,
@@ -440,7 +441,7 @@ async function initVWorldScene() {
   vworld.informationCenter = await createInformationCenter(Cesium, viewer, VWORLD_CONFIG.siteId);
   vworld.photobooth = await createPhotobooth(Cesium, viewer, VWORLD_CONFIG.siteId);
   vworld.platform111 = await createPlatform111(Cesium, viewer, VWORLD_CONFIG.siteId);
-  vworld.platform111Window = await createPlatform111Window(Cesium, viewer, VWORLD_CONFIG.siteId);
+  vworld.ticketSigns = await createTicketSigns(Cesium, viewer, VWORLD_CONFIG.siteId);
   vworld.openingGuardrail = await createOpeningGuardrail(Cesium, viewer, VWORLD_CONFIG.siteId);
   vworld.gtxWallPhoto = createGtxWallPhoto(Cesium, viewer, VWORLD_CONFIG.siteId);
   vworld.f02wl072Frame = createF02wl072UpperFrame(Cesium, viewer, VWORLD_CONFIG.siteId);
@@ -571,7 +572,7 @@ function bindVWorldPicking(Cesium) {
       return;
     }
     if (facilityAssetId === PLATFORM111.id) {
-      showToast(`${PLATFORM111.label} · 연속 111m · 현장사진 참고 정지 화면 / 실시간 아님`);
+      showToast(`${PLATFORM111.label} · 오른쪽은 열차행선안내 · 2026. 9. 11. 촬영 · 실시간 아님`);
       return;
     }
     if (facilityAssetId === INFORMATION_CENTER.id) {
@@ -639,16 +640,16 @@ function renderVWorldScene(preserveCamera = false) {
   vworld.informationZone?.setVisible(informationZoneVisible);
   vworld.s11Booths?.setVisible(informationZoneVisible);
   vworld.informationCenter?.setVisible(informationZoneVisible);
-  const platform111Visible = (visibleFloor(PLATFORM111.floor) || visibleFloor(PLATFORM111_WINDOW.floor)) && state.layers.renovation && !vworld.placingTrainMates;
-  vworld.platform111?.setVisible(platform111Visible && visibleFloor(PLATFORM111.floor));
-  vworld.platform111Window?.setVisible(platform111Visible && visibleFloor(PLATFORM111_WINDOW.floor) && !visibleFloor(PLATFORM111.floor));
+  const platform111Visible = PLATFORM111.enabled && PLATFORM111.visibleFloors.some(visibleFloor) && state.layers.renovation && !vworld.placingTrainMates;
+  vworld.platform111?.setVisible(platform111Visible);
+  vworld.ticketSigns?.setVisible(platform111Visible && visibleFloor('2F'));
   const photoboothVisible = visibleFloor(PHOTOBOOTH.floor) && state.layers.renovation && !vworld.placingTrainMates;
   vworld.photobooth?.setVisible(photoboothVisible);
   ui.app.dataset.photobooth = vworld.photobooth && photoboothVisible ? 'visible' : 'hidden';
   ui.app.dataset.photoboothSlot = PHOTOBOOTH.surface.alias;
   ui.app.dataset.platform111 = vworld.platform111 && platform111Visible ? 'visible' : 'hidden';
   ui.app.dataset.platform111Length = String(PLATFORM111.length);
-  ui.app.dataset.platform111Presentation = platform111Visible ? (state.floor === PLATFORM111_WINDOW.floor ? 'window-3F' : 'original-2F') : 'hidden';
+  ui.app.dataset.platform111Presentation = platform111Visible ? 'shared-2F-3F' : 'hidden';
   ui.app.dataset.platform111Surfaces = PLATFORM111_SURFACES.map(s=>s.alias).join(',');
   const openingGuardrailVisible = visibleFloor(OPENING_GUARDRAIL.floor) && !vworld.placingTrainMates;
   vworld.openingGuardrail?.setVisible(openingGuardrailVisible);
@@ -701,7 +702,7 @@ function renderVWorldScene(preserveCamera = false) {
   ui.app.dataset.trainmatesGeometry = `${(TRAIN_MATES.width * TRAIN_MATES.scaleX).toFixed(2)}x${(TRAIN_MATES.depth * TRAIN_MATES.scaleY).toFixed(2)}m@${trainMatesPlacement.headingDeg.toFixed(1)}deg`;
   if (floorChanged && !preserveCamera) {
     if (initialFloor && GTX_WALL_PHOTO_ENTRY && !CATALOG_FOCUS) vworld.gtxWallPhoto?.focus(0);
-    else if (initialFloor && PLATFORM111_ENTRY && !CATALOG_FOCUS) activePlatform111()?.focus(new URLSearchParams(window.location.search).get('surface'), 0);
+    else if (initialFloor && PLATFORM111_ENTRY && !CATALOG_FOCUS) vworld.platform111?.focus(new URLSearchParams(window.location.search).get('surface'), 0);
     else if (initialFloor && TRAIN_MATES_ENTRY && !CATALOG_FOCUS) vworld.trainMatesFacades?.focus(new URLSearchParams(window.location.search).get('surface'), 0);
     else if (initialFloor && TRUEDAN_ENTRY && !CATALOG_FOCUS) vworld.renovation?.focus(0);
     else if (initialFloor && S11_ENTRY && !CATALOG_FOCUS) vworld.s11Booths?.focus(null, 0);
@@ -828,7 +829,6 @@ function rebuildApprovedReplacementOverlays(Cesium) {
   vworld.s11Booths?.setReplacements(vworld.approvedReplacements);
   vworld.informationCenter?.setReplacements(vworld.approvedReplacements);
   vworld.platform111?.setReplacements(vworld.approvedReplacements);
-  vworld.platform111Window?.setReplacements(vworld.approvedReplacements);
   vworld.photobooth?.setReplacements(vworld.approvedReplacements);
   vworld.trainMatesFacades?.setReplacements(vworld.approvedReplacements);
   vworld.f02wl072Frame?.setReplacement(f02wl072Frame || null);
@@ -1203,14 +1203,14 @@ function flyToCatalogFocus(duration = .85) {
     return;
   }
   const platformSurface = catalogFocusedPlatform111();
-  if (platformSurface && activePlatform111()) {
+  if (platformSurface && vworld.platform111) {
     state.layers.renovation = true;
     const toggle = document.querySelector('[data-layer="renovation"]');
     if (toggle) toggle.checked = true;
     renderLayerState();
-    // Keep the other-floor representation hidden; normal layer rendering handles masks.
+    // One physical panel is visible from the concourse and the upper terrace.
     renderVWorldScene();
-    activePlatform111().focus(platformSurface.id,duration);
+    vworld.platform111.focus(platformSurface.id,duration);
     vworld.catalogFocusApplied = true;
     ui.app.dataset.catalogFocusApplied = 'true';
     ui.app.dataset.catalogFocusMode = 'platform111';
@@ -1399,9 +1399,6 @@ function catalogFocusedPhotobooth() {
   if (!PHOTOBOOTH.enabled || VWORLD_CONFIG.siteId !== PHOTOBOOTH.site) return null;
   return photoboothSurface(CATALOG_FOCUS?.targetAssetId) || photoboothSurface(CATALOG_FOCUS?.label) || photoboothSurface(CATALOG_FOCUS?.imageId);
 }
-function activePlatform111() {
-  return state.floor === PLATFORM111_WINDOW.floor ? vworld.platform111Window : vworld.platform111;
-}
 
 function catalogFocusedPlatform111() {
   if (!PLATFORM111.enabled || VWORLD_CONFIG.siteId !== PLATFORM111.site) return null;
@@ -1413,7 +1410,7 @@ function catalogFocusedPlatform111() {
 function catalogFocusPosition(Cesium, extraHeight = 0) {
   if (catalogFocusedPhotobooth() && vworld.photobooth) return vworld.photobooth.surfacePosition(extraHeight);
   const platformSurface = catalogFocusedPlatform111();
-  if (platformSurface && activePlatform111()) return activePlatform111().surfacePosition(platformSurface.id,extraHeight);
+  if (platformSurface && vworld.platform111) return vworld.platform111.surfacePosition(platformSurface.id,extraHeight);
   const centerSurface = catalogFocusedInformationCenter();
   if (centerSurface && vworld.informationCenter) return vworld.informationCenter.surfacePosition(centerSurface.id,extraHeight);
   if (CATALOG_FOCUS?.targetAssetId === TRAIN_MATES.id && vworld.trainMatesFacades) {
