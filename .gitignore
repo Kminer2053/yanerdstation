@@ -17,3 +17,10 @@ outputs/
 *.log
 *.pem
 *.key
+
+# Local central hall preview and offline browser test results
+/Seoul-Central.html
+/central.html
+/performance.json
+/desktop.jpg
+/phone.jpg

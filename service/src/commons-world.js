@@ -24,7 +24,7 @@ function skyTexture(sunset=false){
  for(let i=0;i<32;i++){const x=(i*193.7)%1024,y=110+(i*53)%160;const cloud=ctx.createRadialGradient(x,y,2,x,y,90);cloud.addColorStop(0,sunset?'#ffedda66':'#ffffff88');cloud.addColorStop(1,'#ffffff00');ctx.fillStyle=cloud;ctx.save();ctx.translate(0,y*.5);ctx.scale(1,.5);ctx.fillRect(x-95,y-95,190,190);ctx.restore();}
  const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;return texture;
 }
-export async function createCommonsWorld({host,hall,architecture,custom,indexes,onFacility,onPosition,onError,onStats}){
+export async function createCommonsWorld({host,hall,architecture,custom,indexes,onFacility,onPosition,onError,onStats,configureScene,readAsset=fetch}){
  let currentFloor='2F',index=indexes[currentFloor];
  const mobile=matchMedia('(max-width:650px)').matches,renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.25:1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;host.append(renderer.domElement);
  const scene=new T.Scene();scene.background=new T.Color('#dce7e4');scene.fog=new T.Fog('#dce7e4',140,500);
@@ -38,7 +38,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  hall.walk.points.forEach((p,i)=>{dummy.position.set(p[0],p[1]-.012,p[2]);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();pavement.setMatrixAt(i,dummy.matrix);});scene.add(pavement);
  const pointCloud=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({color:'#498e77',size:3,sizeAttenuation:false,transparent:true,opacity:.75,depthWrite:false}));scene.add(pointCloud);
  // Load the merged two-floor architectural shell without original tile payloads.
- const shellResponse=await fetch(architecture.url+'?v='+architecture.version);if(!shellResponse.ok)throw Error('서울역 건축 형상을 불러오지 못했어요.');const shellBytes=await shellResponse.arrayBuffer(),shells=[];
+ const shellResponse=await readAsset(architecture.url+'?v='+architecture.version);if(!shellResponse.ok)throw Error('서울역 건축 형상을 불러오지 못했어요.');const shellBytes=await shellResponse.arrayBuffer(),shells=[];
  const architectureTexture=architecture.texture?await new T.TextureLoader().loadAsync(architecture.texture+'?v='+architecture.version):null;if(architectureTexture){architectureTexture.colorSpace=T.SRGBColorSpace;architectureTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());}
  for(const group of architecture.groups){const positions=new Float32Array(shellBytes,group.positions.byteOffset,group.positions.count),indices=new Uint32Array(shellBytes,group.indices.byteOffset,group.indices.count),uv=group.uv?new Float32Array(shellBytes,group.uv.byteOffset,group.uv.count):null,material=new T.MeshStandardMaterial({...group.material,map:uv?architectureTexture:null,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,depthWrite:!group.material.transparent});const g=geometry(positions,uv,indices);if(group.kind==='floors'){const tileUV=[];for(let i=0;i<positions.length;i+=3)tileUV.push(positions[i]/3.6/floorTexture.repeat.x,positions[i+2]/3.6/floorTexture.repeat.y);g.setAttribute('uv',new T.Float32BufferAttribute(tileUV,2));material.map=floorTexture;material.color.set('#dce0d5');}const mesh=new T.Mesh(g,material);mesh.name=group.name;mesh.userData={floor:group.floor,kind:group.kind,roofContext:group.roofContext};scene.add(mesh);shells.push(mesh);}
  const texture=await new T.TextureLoader().loadAsync(hall.atlas+'?v='+hall.version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
@@ -52,11 +52,12 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const screens=await createCommonsScreens(scene,hall,()=>dirty=true);
  const markers=createConnectionMarkers(scene,hall);
  const cameraCollision=createCameraCollision([...shells,roof,...shops,...customWorld.meshes]);
- actors.setProductTexture('/assets/commons/guunran-sai-package.png','/assets/commons/guunran-sai-can.png').catch(()=>{});
+ if(!configureScene)actors.setProductTexture('/assets/commons/guunran-sai-package.png','/assets/commons/guunran-sai-can.png').catch(()=>{});
  const ceilingAt=(x,z,min)=>{let height=Infinity;for(const [a,b,c] of hall.ceilings){if(Math.min(a[1],b[1],c[1])<min)continue;const det=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);if(Math.abs(det)<1e-8)continue;const u=((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/det,v=((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/det;if(u>=0&&v>=0&&u+v<=1)height=Math.min(height,u*a[1]+v*b[1]+(1-u-v)*c[1]);}return height;};
  const applyVisibility=()=>{roof.visible=!overview&&currentFloor==='2F';floor.visible=!overview||currentFloor==='2F';pavement.visible=!overview;pointCloud.visible=overview;for(const mesh of shells)mesh.visible=!overview||mesh.userData.floor===currentFloor&&mesh.userData.kind!=='roof';for(const mesh of shops)mesh.visible=!overview||mesh.userData.floor===currentFloor;customWorld.setVisibility(currentFloor,overview);markers.setFloor(currentFloor,overview);screens.setVisibility?.(currentFloor,overview);routeDisplay.setFloor(currentFloor,overview);pointCloud.geometry.dispose();pointCloud.geometry=new T.BufferGeometry().setFromPoints(index.nodes.filter(i=>{const p=hall.walk.points[i];return validPoint(index,p[0],p[2]);}).map(i=>{const p=hall.walk.points[i];return new T.Vector3(p[0],p[1]+.06,p[2]);}));dirty=true;};
  applyVisibility();
  const resize=()=>{const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=true;};const observer=new ResizeObserver(resize);observer.observe(host);resize();
+ const presentation=configureScene?.({scene,renderer,camera,sky,ambient,sun,floor,roof,shells,shops,pavement,markers,customWorld,hall,indexes});
  const contextLost=e=>{e.preventDefault();onError?.('3D 그래픽 연결이 중단되었습니다. 페이지를 다시 열어 주세요.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
  return {
   get canvas(){return renderer.domElement;},
@@ -90,12 +91,12 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    frames++;frameMs+=dt*1000;
    if(!overview&&time-detailFocusAt>=.6){detailFocusAt=time;detailRayEnd.copy(look).sub(camera.position).normalize().multiplyScalar(16).add(camera.position);detailFocus=cameraCollision.clip(camera.position,detailRayEnd,detailRayHit)?{x:detailRayHit.x,y:detailRayHit.y,z:detailRayHit.z}:null;}
    details.update(camera.position,time,overview,currentFloor,self.inTransit,detailFocus);markers.update(camera);
-   if(active||unsettled||dirty){renderer.render(scene,camera);renderCount++;dirty=false;}
+   if(active||unsettled||dirty){if(presentation?.render)presentation.render({time,dt,overview,self,currentFloor});else renderer.render(scene,camera);renderCount++;dirty=false;}
    if(!lastStats)lastStats=time;
    if(time-lastStats>1){const elapsed=time-lastStats;onStats?.({fps:Math.round(frames/elapsed),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,renders:Math.round(renderCount/elapsed),detailTextures:details.count(),mobile});lastStats=time;frames=frameMs=renderCount=0;}
   },
   labels(people){return people.map(p=>{projected.set(p.x,(p.y||0)+actors.height(p)+.16+(p.jump||0),p.z).project(camera);return {id:p.id,x:(projected.x*.5+.5)*host.clientWidth,y:(-projected.y*.5+.5)*host.clientHeight,visible:(!p.floor||p.floor===currentFloor)&&projected.z>-1&&projected.z<1&&Math.abs(projected.x)<1&&Math.abs(projected.y)<1&&Math.hypot(p.x-camera.position.x,p.z-camera.position.z)<23,npc:p.npc,self:p.self};});},
   invalidate(){dirty=true;},
-  dispose(){disposed=true;observer.disconnect();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});daySky.dispose();eveningSky.dispose();renderer.dispose();renderer.domElement.remove();},
+  dispose(){disposed=true;presentation?.dispose?.();observer.disconnect();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});daySky.dispose();eveningSky.dispose();renderer.dispose();renderer.domElement.remove();},
  };
 }
