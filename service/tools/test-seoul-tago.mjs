@@ -31,6 +31,13 @@ for(const [i,date] of reference.dates.entries()){
 }
 const row={depplacename:'서울',arrplacename:'대전',depplandtime:20261220051300,arrplandtime:20261220061800,trainno:1,traingradename:'KTX'};
 const longer={...row,arrplacename:'부산',arrplandtime:20261220075000,trainno:'001'};
+// The directory and the journey response both spell 여수엑스포 as 여수EXPO.
+const yeosu={...row,trainno:'00501',arrplacename:'여수EXPO',arrplandtime:20261220083500};
+for(const arrPlaceName of ['여수EXPO','여수EXPO역','여수엑스포']){
+ const services=summarizeRoutes('2026-12-20',[{target:'여수엑스포',items:[{...yeosu,arrplacename:arrPlaceName}]}]);
+ assert.equal(services.length,1);
+ assert.equal(services[0].destination,'여수엑스포');
+}
 const result=summarizeRoutes('2026-12-20',[{target:'대전',items:[row]},{target:'부산',items:[longer,{...longer,trainno:0},{...longer,depplacename:'광명'}]}]);
 assert.equal(result.length,1);assert.equal(result[0].destination,'부산');assert.equal(result[0].number,'1');
 assert.deepEqual(summarizeRoutes('2026-12-21',[{target:'대전',items:[row]}]),[]);
@@ -44,16 +51,17 @@ try{
   assert.equal(url.host,'apis.data.go.kr');assert.equal(url.searchParams.get('serviceKey'),'test+value=');
   let items=[];
   if(url.pathname.endsWith('GetCtyCodeList'))items=[{citycode:21,cityname:'부산'}];
-  else if(url.pathname.endsWith('GetCtyAcctoTrainSttnList'))items=dirs.map((nodename,i)=>({nodename,nodeid:'NAT1000'+i}));
+  else if(url.pathname.endsWith('GetCtyAcctoTrainSttnList'))items=dirs.map((nodename,i)=>({nodename:nodename==='여수엑스포'?'여수EXPO':nodename,nodeid:'NAT1000'+i}));
   else{
     assert.equal(url.searchParams.get('depPlaceId'),'NAT010000');
     const target=dirs[Number(url.searchParams.get('arrPlaceId').slice(7))];
-    if(target==='대전')items=[row];if(target==='부산')items=[longer];
+    if(target==='대전')items=[row];if(target==='부산')items=[longer];if(target==='여수엑스포')items=[yeosu];
   }
   return Response.json({response:{header:{resultCode:'00'},body:{items:{item:items.length===1?items[0]:items},totalCount:items.length}}});
  };
  const batch=await Promise.all([1,2,3].map(()=>seoulSchedule(env,at('2026-12-20T05:00:00'))));
  assert(batch.every(b=>b.trains[0].destination==='부산'&&!b.trains[0].basis));
+ assert(batch.every(b=>b.trains[1].destination==='여수엑스포'&&b.trains[1].number==='501'&&!b.trains[1].basis));
  assert(!JSON.stringify(batch).includes('test+value'));
  assert.equal(calls,2+dirs.length*2);
  globalThis.fetch=async()=>{throw Error('통신 실패')};

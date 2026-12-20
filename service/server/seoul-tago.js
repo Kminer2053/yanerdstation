@@ -7,7 +7,8 @@ const ROOT='https://apis.data.go.kr/1613000/TrainInfo/';
 const day=86400000, kst=9*3600000;
 const calendar=ms=>new Date(ms+kst).toISOString().slice(0,10);
 const compact=s=>s.replaceAll('-','');
-const name=s=>String(s||'').trim().replace(/역$/,'');
+// Use one display name for station directory and journey responses.
+const name=s=>String(s||'').trim().replace(/역$/,'').replace(/^여수EXPO$/i,'여수엑스포');
 const field=(row,key)=>row[key.toLowerCase()]??row[key];
 const directions=new Set(reference.services.map(row=>row[3]));
 const regions=/^(부산|경남|경상남|대구|경북|경상북|충북|충청북|대전|전북|전라북|전남|전라남|경기|강원|광주)/;
