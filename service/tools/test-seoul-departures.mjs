@@ -47,6 +47,8 @@ try{
  let current;
  const stop=connectDepartures(canvas=>{current=canvas});
  try{
+  assert.match(boardNotice(),/시간표를 확인 중/);
+  assert.notEqual(boardNotice(),photoNotice);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(current.width,1800);assert.equal(current.height,522);
   assert(written.includes('타는 곳 미정'));assert.notEqual(boardNotice(),photoNotice);
@@ -55,7 +57,7 @@ try{
   globalThis.fetch=async()=>Response.json({...x,observedAt:iso(now-150000)});
   doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(current,null);
+  assert.equal(current,null);assert.equal(boardNotice(),photoNotice);
  }finally{stop()}
 }finally{globalThis.fetch=original;delete globalThis.window;delete globalThis.document}
 console.log('PASS: 서울 출발만 허용, 비공개 승강장 제외, 최대 10편, 만료·오류 복귀, 미설정 시 외부 호출 없음');

@@ -5,3 +5,12 @@ export const facilityNotes=sqliteTable('facility_notes',{facilityId:text('facili
 // Isolated, temporary experience presence. Never joins business records or map edits.
 export const commonsRooms=sqliteTable('commons_rooms',{id:text('id').primaryKey(),createdAt:integer('created_at').notNull(),expiresAt:integer('expires_at').notNull(),sceneVersion:text('scene_version').notNull()},t=>[index('commons_room_expiry').on(t.expiresAt),index('commons_room_created').on(t.createdAt)]);
 export const commonsPlayers=sqliteTable('commons_players',{id:text('id').primaryKey(),roomId:text('room_id').notNull(),tokenHash:text('token_hash').notNull(),joinedAt:integer('joined_at').notNull(),lastSeen:integer('last_seen').notNull(),seq:integer('seq').notNull(),x:real('x').notNull(),z:real('z').notNull(),yaw:real('yaw').notNull(),pose:text('pose').notNull(),color:integer('color').notNull(),floor:text('floor').notNull().default('2F'),transit:text('transit').notNull().default(''),movedAt:integer('moved_at').notNull().default(0),character:text('character').notNull().default('adult-woman'),gameState:text('game_state').notNull().default('{}')},t=>[index('commons_player_room_seen').on(t.roomId,t.lastSeen),index('commons_player_seen').on(t.lastSeen)]);
+
+// Three rotating slots hold complete public TAGO departure lists only.
+export const tagoDepartures=sqliteTable('tago_departures',{
+  slot:integer('slot').primaryKey(),
+  serviceDate:text('service_date').notNull(),
+  refreshedAt:integer('refreshed_at').notNull(),
+  retryAt:integer('retry_at').notNull(),
+  body:text('body').notNull(),
+});

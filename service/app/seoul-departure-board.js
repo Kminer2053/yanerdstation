@@ -2,7 +2,8 @@ import {MAX_AGE,publicDepartures,plannedDepartures,koreanDate} from './seoul-dep
 
 const time=s=>new Date(Date.parse(s)+9*3600000).toISOString().slice(11,16);
 export const photoNotice='2026년 9월 11일 촬영 화면입니다. 실시간 운행 정보가 아닙니다.';
-let notice=photoNotice;
+const pendingNotice='서울역 출발 시간표를 확인 중입니다. 타는 곳은 역 안내를 확인하세요.';
+let notice=pendingNotice;
 export const boardNotice=()=>notice;
 
 // The two viewers already loaded IMG_6171. Use that same panel for the
@@ -121,7 +122,9 @@ export function connectDepartures(apply,photo){
   async function request(){
     if(ended||document.hidden)return;
     const n=++version,c=new AbortController();control=c;
-    // Two consecutive dates can each take up to 4.8 s on a cold cache.
+    if(!current)notice=pendingNotice;
+    const started=performance.now();
+    // The server shares 9.6 s between consecutive dates on a cold cache.
     const timeout=setTimeout(()=>c.abort(),11500);
     let delay=30000;
     try{
@@ -141,7 +144,7 @@ export function connectDepartures(apply,photo){
           const face=scheduleCanvas(timetable,photo);
           current=signature;notice=scheduleNotice(timetable);apply(face);
         }
-        delay=Math.max(3000,60800-asOf%60000);
+        delay=Math.max(1000,60800-asOf%60000-(performance.now()-started));
         clearTimeout(expiry);expiry=setTimeout(reset,delay+15000);
         return;
       }

@@ -29,6 +29,13 @@
       "when": 1793892670761,
       "tag": "0003_curly_micromax",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797735732021,
+      "tag": "0004_seoul_tago_days",
+      "breakpoints": true
     }
   ]
 }

@@ -49,6 +49,7 @@ node tools/test-platform111-slides.mjs
 node tools/test_seoul_information_zone.mjs
 node tools/test-seoul-render-quality.mjs
 node tools/test-seoul-tago.mjs
+node tools/test-seoul-tago-store.mjs
 node tools/test-seoul-departures.mjs
 ```
 
@@ -61,10 +62,12 @@ node tools/test-seoul-departures.mjs
 
 두 지도에서 같은 `GET /api/seoul/departures` 응답을 사용합니다. 서울 시각을 기준으로 지금 분부터 다음 10편의 예정 시각, 열차 종류, 번호, 방면을 보여 줍니다. 활성 탭에서 분이 바뀔 때 갱신하고 막차 이후에는 다음 날 첫차로 이어집니다. 실제 승차와 지연, 타는 곳은 역 안내를 확인하세요.
 
-- 인증키 없이 실행하면 [국토교통부 TAGO 열차정보](https://www.data.go.kr/data/15098552/openapi.do)를 출처로 명시한 [오늘달력 서울역 시간표](https://oneul.ttpk.co.kr/train/station/seoul)에서 2026년 12월 20일 일요일 188편과 21일 월요일 171편의 공개 기록을 사용합니다. 원자료는 `server/data/seoul-tago-reference.json`에 저장했습니다. 마지막 열의 1은 일요일, 2는 월요일, 3은 양일 공통입니다.
+- 인증키 없이 실행하면 [국토교통부 TAGO 열차정보](https://www.data.go.kr/data/15098552/openapi.do) API에서 직접 확인한 2026년 12월 20일 일요일 188편과 21일 월요일 171편을 사용합니다. 원자료는 `server/data/seoul-tago-reference.json`에 저장했습니다. 마지막 열의 1은 일요일, 2는 월요일, 3은 양일 공통입니다.
 - 다른 날짜의 주말에는 일요일, 평일에는 월요일 자료를 예시로 씁니다. 이때 화면에는 **참고 시간표**와 기준일이 나옵니다. 응답의 `referenceOnly`가 참이면 `scheduledAt`은 화면 정렬용 시각입니다. 실제로 확인한 날짜는 각 항목의 `basis`입니다. 공휴일이나 임시열차 등 당일 변경은 반영되지 않습니다.
 - 공공데이터포털에서 해당 API 활용 승인을 받으면 서버 비밀값 `TAGO_SERVICE_KEY`를 등록합니다. 브라우저나 저장소에는 키를 넣지 마세요. 서버가 날짜별로 서울역과 16개 방면을 조회합니다. 열차번호와 출발 시각이 같은 결과는 확인한 정차역 중 도착 예정 시각이 가장 늦은 역을 방면으로 표시합니다. 실제 종착역과 다를 수 있습니다.
-- 역 목록은 하루, 날짜별 시간표는 6시간 동안 재사용합니다. API 요청에 실패하면 저장한 공개 자료를 사용합니다. 브라우저에서 서버 응답을 확인할 수 없으면 촬영 사진으로 돌아갑니다.
+- 2026년 12월 20일 TAGO에서 확인한 16개 방면의 역 코드를 사용합니다. 새 방면이 추가되면 역 목록을 조회합니다. 운영 서버들은 날짜별로 완전한 시간표를 6시간 동안 공유합니다. 조회가 몰리면 한 요청만 새로 받아오고 다른 요청은 그 결과를 기다립니다. 갱신에 실패하면 같은 운행일의 마지막 정상 결과를 먼저 쓰고, 해당 결과가 없을 때는 저장한 공개 자료를 사용합니다. 브라우저에서 서버 응답을 확인할 수 없으면 촬영 사진으로 돌아갑니다.
+
+응답의 `feed` 값으로 자료 출처를 구분합니다. `api`는 공식 API로 조회한 시간표, `api-snapshot`은 같은 날짜의 공식 API 예비 자료, `reference`는 기준일이 다른 참고 자료, `mixed`는 두 자료가 함께 표시된 경우입니다. 예비 자료와 참고 시간표에만 열차별 `basis`가 있습니다. `fetchedAt`에는 공유 시간표를 TAGO에서 받아 저장한 시각이 운행일별로 기록됩니다. `asOf`는 전광판에서 다음 출발편을 고르는 현재 시각입니다.
 
 ## 승인된 실시간 행선안내 연결
 

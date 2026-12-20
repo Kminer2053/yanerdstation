@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/6132e697-503f-4393-9074-0204130b4b73
 | [철도 이용객 · 3D 내비](https://seoul.yanerdstation.kr/seoul/?role=visitor) | **한 층 / 2·3층 입체**를 전환하고 **자유탐색 → 1인칭**에서 맞이방과 위층 난간을 함께 봅니다. 출발점과 시설을 고르면 이동 경로를 따라 걸을 수 있습니다. |
 | [사업자 · 역내 상권 분석](https://seoul.yanerdstation.kr/seoul/?role=business) | 구역과 매장을 골라 시간대별 통행 흐름과 가공 매출 지표를 비교합니다. |
 | [철도기관 · 운영관리](https://seoul.yanerdstation.kr/seoul/?role=manager) | 여러 층의 이동 흐름을 보고 상황 카드에서 판단 근거와 점검 위치를 확인합니다. |
-| [COMMONS · 서울역 여행](https://seoul.yanerdstation.kr/commons/) | 맞이방에서 여행자를 돌려 보고 여섯 명 중 한 명을 골라 **직접 꾸미기**로 나만의 모습을 만드세요. 2·3층을 혼자 또는 함께 걸으며 여권 미션 6개를 체험합니다. **⋯ → 열차행선안내 보기**에서 플랫폼111의 TAGO 출발 예정 시각을 볼 수 있습니다. 자료 기준일과 날짜가 다르면 참고 시간표로 표시합니다. 지연과 승강장은 역 안내를 확인하세요. [꾸미기와 화면 설정](./service/docs/commons-station-light.md) |
+| [COMMONS · 서울역 여행](https://seoul.yanerdstation.kr/commons/) | 맞이방에서 여행자를 돌려 보고 여섯 명 중 한 명을 골라 **직접 꾸미기**로 나만의 모습을 만드세요. 2·3층을 혼자 또는 함께 걸으며 여권 미션 6개를 체험합니다. **⋯ → 열차행선안내 보기**에서 플랫폼111의 TAGO 출발 예정 시각을 볼 수 있습니다. 공식 시간표는 16개 방면을 조회해 구성하며, 자료 기준일과 날짜가 다르면 참고 시간표로 표시합니다. 지연과 승강장은 역 안내를 확인하세요. [꾸미기와 화면 설정](./service/docs/commons-station-light.md) |
 
 ## 현장 제보가 지도에 반영되기까지
 
@@ -41,7 +41,7 @@ yanerdstation/
 
 | 경로 | 가져온 소스 |
 | --- | --- |
-| `service/` | 서울역·랜딩 운영 Sites v90, `94de57040b9b9e6fb39b7877f886f1823a68ec84` |
+| `service/` | 서울역·랜딩 운영 Sites v96, `81ad506dfbb6ff85933f278a05d8090c56d805d1` |
 | `toolkit/` | 편집기 운영 Sites v26, `caaed434443036f264f9d78ac6b0936917e6dbf3` |
 | `demo/` | 2026년 11월 8일 기능 시연 편집본, 1280×720·30fps |
 
