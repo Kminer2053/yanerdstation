@@ -52,3 +52,57 @@
     white-space: normal;
   }
 }
+
+/* The passport and the live walking prompt share one speed preference. */
+.passport-pace,.passport-pace>span,.walk-speed{display:flex;align-items:center}
+.passport-pace{
+ justify-content:space-between;flex:none;gap:9px;
+ padding:0 21px 11px 24px;font-size:13px;color:#31584c;font-weight:650;
+}
+.passport-pace>span{gap:7px}
+.passport-pace svg{width:17px;fill:#22735f}
+.walk-speed{gap:3px;padding:3px;border-radius:13px;background:#e9efe7}
+.walk-speed button{
+ flex:none;min-height:38px;min-width:52px;padding:4px 10px;border:0;border-radius:10px;
+ font:650 14px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ color:#345b50;background:transparent;
+}
+.walk-speed button[aria-pressed=true]{background:#115847;color:#fff;box-shadow:0 1px 3px #09392724}
+.walk-speed button[aria-pressed=false]:hover{background:#fff9}
+#walking-prompt:has(#walking-speed:not([hidden])){
+ width:max-content;max-width:calc(100% - 34px);font-size:13px;word-break:keep-all;
+}
+#walking-speed{background:#ffffff22;flex:none}
+#walking-speed button{color:#f8fcf3;min-width:44px}
+#walking-speed button[aria-pressed=true]{background:#fce2a3;color:#173f36}
+#walking-speed button[aria-pressed=false]:hover{background:#ffffff1f}
+#walking-prompt>button{font-size:12px;min-height:42px}
+@media(max-width:760px) and (min-height:536px),(max-width:700px){
+ .passport-pace{padding:0 15px 6px}
+ .walk-speed button{min-height:38px;min-width:46px}
+}
+@media(max-width:650px),(max-width:950px) and (max-height:500px){
+ #commons #walking-prompt:has(#walking-speed:not([hidden])){
+  display:grid;grid-template-columns:1fr auto;width:100%;max-width:100%;gap:6px 9px;
+  padding:9px 11px;font-size:13px;
+ }
+ #walking-prompt:has(#walking-speed:not([hidden]))>span{grid-column:1/-1;line-height:1.4}
+ #walking-prompt #walking-speed{justify-self:start}
+ #commons #walking-prompt>button{max-width:none;font-size:13px;min-height:44px}
+}
+@media(max-height:535px) and (max-width:700px){
+ #passport-panel .itinerary-head{gap:6px;padding-right:151px}
+ .passport-pace{position:absolute;top:2px;right:9px;padding:0}
+ .passport-pace>span{display:none}
+ #passport-panel .walk-speed button{min-height:33px;min-width:39px;padding:3px 5px}
+ #passport-panel .itinerary-head:has(+ .passport-pace[hidden]){padding-right:13px}
+}
+@media(max-width:400px) and (max-height:535px){
+ #passport-panel .itinerary-head h3{position:absolute;width:1px;height:1px;overflow:hidden}
+}
+@media(min-width:651px) and (max-width:950px) and (max-height:500px){
+ #commons #walking-prompt:has(#walking-speed:not([hidden])){display:flex;gap:10px}
+}
+@media (min-width:951px),(min-width:651px) and (min-height:501px){
+ #commons:has(#walking-prompt:not([hidden]))>#toast{bottom:184px}
+}

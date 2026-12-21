@@ -1,3 +1,4 @@
+import {WALK_RATES,WALK_METERS_PER_SECOND} from '../src/commons-walk-speed.js';
 import hall from '../public/data/commons/hall.json' with {type:'json'};
 import architecture from '../public/data/commons/architecture.json' with {type:'json'};
 import custom from '../public/data/commons/custom.json' with {type:'json'};
@@ -16,7 +17,25 @@ async function body(request){
  let bytes=0,text='';const decoder=new TextDecoder();for await(const chunk of request.body||[]){bytes+=chunk.byteLength;if(bytes>2048)throw Object.assign(Error('요청이 너무 큽니다.'),{status:413});text+=decoder.decode(chunk,{stream:true});}text+=decoder.decode();
  try{const v=JSON.parse(text);if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}catch{throw Object.assign(Error('요청 형식을 확인하세요.'),{status:400});}
 }
-function travelFor(player,now){const c=connections.find(c=>c.id===player.transit&&c.to.floor===player.floor);if(!c)return undefined;const durationMs=travelDuration(c.actualpath),elapsedMs=Math.max(0,now-player.moved_at);return elapsedMs<durationMs?{id:c.id,path:c.actualpath,elapsedMs,durationMs}:undefined;}
+// Keep existing 1× transfer IDs readable by guests already in the room.
+const transitId=(id,rate)=>rate===1?id:rate+':'+id;
+const transfers=new Map();
+for(const c of connections)for(const rate of WALK_RATES){
+ transfers.set(c.to.floor+'/'+transitId(c.id,rate),{id:c.id,path:c.actualpath,durationMs:travelDuration(c.actualpath)/rate});
+}
+function travelFor(player,now){
+ const path=transfers.get(player.floor+'/'+player.transit);
+ if(!path)return undefined;
+ const elapsedMs=Math.max(0,now-player.moved_at);
+ return elapsedMs<path.durationMs?{...path,elapsedMs}:undefined;
+}
+function validFastWalk(v){
+ const walk=v.fastWalk;
+ if(walk===undefined)return true;
+ return !!walk&&typeof walk==='object'&&!Array.isArray(walk)&&Object.keys(walk).length===2
+  &&WALK_RATES.includes(walk.rate)&&walk.rate>1&&places.some(p=>p.id===walk.id)
+  &&(v.move?v.move.kind==='connection'&&v.path?.length===0:v.path?.length>0);
+}
 const snapshot=async(db,room,now)=>((await db.prepare("SELECT id,x,z,yaw,pose,color,floor,transit,moved_at,character,CASE WHEN json_valid(game_state) THEN json_extract(game_state,'$.heldItem') ELSE '' END AS heldItem,last_seen AS seenAt FROM commons_players WHERE room_id=? AND last_seen>? ORDER BY joined_at LIMIT 20").bind(room,now-IDLE).all()).results||[]).map(p=>{const {transit,moved_at,...display}=p;return {...display,character:validTraveler(p.character)?p.character:DEFAULT_AVATAR_ID,heldItem:ITEM_IDS.includes(p.heldItem)?p.heldItem:'',y:groundAt(indexes[p.floor],p.x,p.z),...(travelFor(p,now)?{travel:travelFor(p,now)}:{})};});
 const playerState=(p,now)=>({seq:p.seq,game:gameView(p.game_state),character:validTraveler(p.character)?p.character:DEFAULT_AVATAR_ID,position:[p.x,p.z],floor:p.floor,y:groundAt(indexes[p.floor],p.x,p.z),...(travelFor(p,now)?{travel:travelFor(p,now)}:{})});
 export async function commonsApi(request,env,now=Date.now()){
@@ -55,13 +74,18 @@ export async function commonsApi(request,env,now=Date.now()){
   if(who.expires_at<=now||who.last_seen<=now-IDLE)return json({error:'접속 시간이 만료되었습니다. 공유방에 다시 입장하세요.'},410);
   if(who.scene_version!==version)return json({error:'공간이 갱신되었습니다. 다시 입장하세요.'},409);
   const index=indexes[who.floor],targetIndex=typeof v.floor==='string'&&['2F','3F'].includes(v.floor)?indexes[v.floor]:null;
-  if(Object.keys(v).some(k=>!['room','id','seq','x','z','yaw','pose','path','floor','move','character','game'].includes(k))||!Number.isSafeInteger(v.seq)||v.seq<1||!targetIndex||!validPoint(targetIndex,v.x,v.z)||!Number.isFinite(v.yaw)||Math.abs(v.yaw)>Math.PI*2||!POSES.includes(v.pose)||v.character!==undefined&&!validTraveler(v.character)||v.game!==undefined&&!validGameAction(v.game)||v.path!==undefined&&(!Array.isArray(v.path)||v.path.length>32||v.path.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))||v.move!==undefined&&(!v.move||typeof v.move!=='object'||Array.isArray(v.move)||Object.keys(v.move).some(k=>!['kind','id'].includes(k))||!['node','connection'].includes(v.move.kind)||typeof v.move.id!=='string'||v.move.id.length>120))return json({error:'이동 또는 동작을 확인하세요.'},400);
+  if(Object.keys(v).some(k=>!['room','id','seq','x','z','yaw','pose','path','floor','move','character','game','fastWalk'].includes(k))||!validFastWalk(v)||!Number.isSafeInteger(v.seq)||v.seq<1||!targetIndex||!validPoint(targetIndex,v.x,v.z)||!Number.isFinite(v.yaw)||Math.abs(v.yaw)>Math.PI*2||!POSES.includes(v.pose)||v.character!==undefined&&!validTraveler(v.character)||v.game!==undefined&&!validGameAction(v.game)||v.path!==undefined&&(!Array.isArray(v.path)||v.path.length>32||v.path.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))||v.move!==undefined&&(!v.move||typeof v.move!=='object'||Array.isArray(v.move)||Object.keys(v.move).some(k=>!['kind','id'].includes(k))||!['node','connection'].includes(v.move.kind)||typeof v.move.id!=='string'||v.move.id.length>120))return json({error:'이동 또는 동작을 확인하세요.'},400);
   const current=playerState(who,now);
   if(v.seq!==who.seq+1)return json({error:'동기화 순서가 바뀌었습니다.',...current},409);
   if(v.path?.some(p=>!validPoint(index,...p)))return json({error:'출발 층의 보행 경로를 확인하세요.'},400);
   if(now-who.last_seen<900)return json({error:'동기화 간격이 너무 짧습니다.',retryAfterMs:1200},429);
   const inTravel=travelFor(who,now);if(inTravel&&(v.move||Math.hypot(v.x-who.x,v.z-who.z)>.02||v.floor!==who.floor))return json({error:'등록된 층간 경로로 이동 중입니다.',retryAfterMs:Math.ceil(inTravel.durationMs-inTravel.elapsedMs)},429);
-  const allowed=Math.min(18,(now-who.last_seen)/1000)*4.2+.75;let connection=null,teleport=null;
+  const rate=v.fastWalk?.rate??1;
+  // Retain the normal manual limit. A fast trail can contain one 1.2 s
+  // client interval even when the two packets arrive closer together.
+  const seconds=Math.min(18,(now-who.last_seen)/1000);
+  const allowed=(rate===1?seconds*4.2:Math.max(1.2,seconds)*WALK_METERS_PER_SECOND*rate*1.1)+.75;
+  let connection=null,teleport=null;
   if(v.move?.kind==='node'){teleport=relocationNode(hall,indexes,v.move.id);if(!teleport||teleport.floor!==v.floor||Math.hypot(v.x-teleport.point[0],v.z-teleport.point[2])>.02)return json({error:'등록된 보행 지점으로만 위치를 옮길 수 있습니다.',...current},422);}
   else if(v.move?.kind==='connection'){connection=connections.find(c=>c.id===v.move.id&&c.from.floor===who.floor&&c.to.floor===v.floor);if(!connection||Math.hypot(v.x-connection.to.point[0],v.z-connection.to.point[2])>.02)return json({error:'연결 방향과 도착 지점을 확인하세요.',...current},422);const last=v.path?.at(-1)||[who.x,who.z];if(Math.hypot(last[0]-connection.from.point[0],last[1]-connection.from.point[2])>2.5)return json({error:'층간 접속점에 가까이 이동해 주세요.',...current},422);}
   else if(v.floor!==who.floor)return json({error:'등록된 층간 연결 또는 위치 이동을 사용하세요.',...current},422);
@@ -69,7 +93,7 @@ export async function commonsApi(request,env,now=Date.now()){
   for(let i=1;i<path.length;i++){distance+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);if(!traversable(index,path[i-1],path[i]))valid=false;}
   if(!teleport&&(distance>allowed||!valid))return json({error:'보행 가능 영역 안에서 이동하세요.',...current},422);
   if(!fixedClock)now=Date.now();
-  const transit=connection?.id||(teleport?'':who.transit),movedAt=connection?now:teleport?0:who.moved_at;
+  const transit=connection?transitId(connection.id,rate):(teleport?'':who.transit),movedAt=connection?now:teleport?0:who.moved_at;
   let game=cleanGame(who.game_state),gameError=null;if(v.game){try{game=applyGameAction(game,v.game,{floor:v.floor,x:v.x,z:v.z,travel:connection||inTravel,inTransit:!!v.move},places,indexes).state;}catch(e){gameError=e.message;}}
   const character=v.character||current.character;
   const updated=await db.prepare('UPDATE commons_players SET x=?,z=?,yaw=?,pose=?,seq=?,last_seen=?,floor=?,transit=?,moved_at=?,character=?,game_state=? WHERE id=? AND room_id=? AND token_hash=? AND seq=? AND last_seen>? AND last_seen<=? AND EXISTS (SELECT 1 FROM commons_rooms WHERE id=? AND expires_at>? AND scene_version=?)').bind(v.x,v.z,v.yaw,v.pose,v.seq,now,v.floor,transit,movedAt,character,JSON.stringify(game),v.id,v.room,tokenHash,who.seq,now-IDLE,now-900,v.room,now,version).run();

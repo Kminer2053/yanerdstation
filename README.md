@@ -41,7 +41,7 @@ yanerdstation/
 
 | 경로 | 가져온 소스 |
 | --- | --- |
-| `service/` | 서울역·랜딩 운영 Sites v98, `fab7581f4e79c5447f2e0203f4a8c82b153fd22d` |
+| `service/` | 서울역·랜딩 운영 Sites v99, `2e6da3d70dd84e40471dd710c5ef8884bea8bef5` |
 | `toolkit/` | 편집기 운영 Sites v26, `caaed434443036f264f9d78ac6b0936917e6dbf3` |
 | `demo/` | 2026년 11월 8일 기능 시연 편집본, 1280×720·30fps |
 

@@ -1,5 +1,7 @@
 import {routeAcross,traversable,groundAt,roundWalk,relocationNode} from './commons-core.js';
 
+import {WALK_RATES,WALK_METERS_PER_SECOND} from './commons-walk-speed.js';
+
 const DESTINATION_MODE_KEY='station-one-destination-mode';
 const destinationModes={teleport:'순간이동',route:'경로 표시',walk:'경로 따라 걷기'};
 export function createDestinationPreference(storage){
@@ -16,7 +18,7 @@ export function createDestinationPreference(storage){
 }
 export const destinationModeLabel=mode=>Object.hasOwn(destinationModes,mode)?destinationModes[mode]:destinationModes.walk;
 
-export function createWalkNavigation({hall,indexes,getSelf,onConnection,onRoute,onState=()=>{}}){
+export function createWalkNavigation({hall,indexes,getSelf,onConnection,onRoute,onState=()=>{},getRate=()=>1,recordStep}){
  let trip=null,generation=0;
  const finish=(ok,reason='')=>{const old=trip;trip=null;generation++;old?.resolve(ok);onState({active:false,reason,arrived:ok});};
  return {
@@ -35,16 +37,24 @@ export function createWalkNavigation({hall,indexes,getSelf,onConnection,onRoute,
   get active(){return !!trip;},
   get target(){return trip?.target||null;},
   tick(dt,{paused=false,canMove=true,inTransit=false}={}){
-   if(!trip||paused||!canMove||inTransit||trip.waiting)return false;const self=getSelf();let budget=Math.min(.05,Math.max(0,dt))*2.6,moved=false;
+   if(!trip||paused||!canMove||inTransit||trip.waiting)return false;
+   const self=getSelf(),id=trip.target.missionId;
+   const selected=id?getRate():1;
+   const rate=WALK_RATES.includes(selected)?selected:1;
+   const fast=rate>1?{id,rate}:undefined;
+   let budget=Math.min(.05,Math.max(0,dt))*WALK_METERS_PER_SECOND*rate,moved=false;
    for(let guard=0;trip&&guard<64;guard++){
     const leg=trip.plan.legs[trip.leg];if(!leg){finish(true);break;}
     if(leg.kind==='connection'){
-     const token=trip.token;trip.waiting=true;Promise.resolve().then(()=>onConnection(leg.connection)).then(ok=>{if(!trip||trip.token!==token)return;if(ok===false){finish(false,'connection');return;}trip.leg++;trip.point=0;trip.waiting=false;}).catch(()=>{if(trip?.token===token)finish(false,'connection');});break;
+     const token=trip.token;trip.waiting=true;Promise.resolve().then(()=>onConnection(leg.connection,fast)).then(ok=>{if(!trip||trip.token!==token)return;if(ok===false){finish(false,'connection');return;}trip.leg++;trip.point=0;trip.waiting=false;}).catch(()=>{if(trip?.token===token)finish(false,'connection');});break;
     }
     if(leg.floor!==self.floor){finish(false,'floor');break;}
     const point=leg.points[trip.point];if(!point){trip.leg++;trip.point=0;continue;}
     const dx=point[0]-self.x,dz=point[2]-self.z,d=Math.hypot(dx,dz);if(d<.002){trip.point++;continue;}if(budget<=0)break;
     const step=Math.min(d,budget),next=[roundWalk(self.x+dx/d*step),roundWalk(self.z+dz/d*step)],ix=indexes[self.floor];if(!traversable(ix,[self.x,self.z],next)){finish(false,'blocked');break;}
+    // A fast frame can cross a bend. Keep its intermediate positions for
+    // the shared room, before moving the avatar past the last accepted point.
+    if(recordStep?.(next[0],next[1],self.floor,fast)===false)break;
     self.x=next[0];self.z=next[1];self.y=groundAt(ix,self.x,self.z);self.yaw=Math.atan2(dx,-dz);moved=true;budget-=step;if(step>=d-.001)trip.point++;
    }
    return moved;

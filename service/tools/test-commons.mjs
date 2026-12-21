@@ -217,6 +217,14 @@ assert(roundTrip.reduce((distance,p,i)=>distance+(i?Math.hypot(p[0]-roundTrip[i-
 assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:roundTrip}),looper.token)).status,422,'speed checks include the complete path, not just endpoint distance');
 assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:Array.from({length:33},()=>[...SPAWN])}),looper.token)).status,400,'path data is bounded');
 assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:[[...SPAWN,0]]}),looper.token)).status,400,'path points have exactly two coordinates');
+for(const fastWalk of [{id:'fourcuts',rate:8},{id:'fourcuts',rate:'4'},{id:'unregistered',rate:2},null]){
+ assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:roundTrip,fastWalk}),looper.token)).status,400);
+}
+const accelerated={id:'fourcuts',rate:4};
+for(const extra of [{path:[]},{path:[],move:{kind:'node',id:'fourcuts'}}]){
+ assert.equal((await call('sync',payload(looper,1,...SPAWN,{...extra,fastWalk:accelerated}),looper.token)).status,400);
+}
+assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:Array(5).fill(roundTrip).flat(),fastWalk:accelerated}),looper.token)).status,422,'fast trails also have a distance limit');
 assert.equal(sqlite.prepare('SELECT seq FROM commons_players WHERE id=?').get(looper.id).seq,0,'rejected travel never advances the authoritative sequence');
 
 // Registered navigation nodes permit explicit relocation, while a floor flag alone does not.

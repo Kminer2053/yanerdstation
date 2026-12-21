@@ -355,14 +355,15 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     const yaw=Number.isFinite(p.yaw)?-p.yaw:0;
     lean=p.pose==='bow'?-.44:-(style.stoop||0);
     sink=p.pose==='sit'?-.38:0;
-    bob=p.moving?Math.cos(time*16+index)*.016:Math.sin(time*1.8+index)*.004;
-    const phase=p.moving?Math.sin(time*8+index*.7)*.55:0;
+    const stepTime=p.stepTime??time;
+    bob=p.moving?Math.cos(stepTime*16+index)*.016:Math.sin(time*1.8+index)*.004;
+    const phase=p.moving?Math.sin(stepTime*8+index*.7)*.55:0;
     const accent=style.staff?brass:style.accent||style.bag;
     baseY=(p.y||0)+(p.jump||0);
     yawQ.setFromAxisAngle(Y,yaw);leanQ.setFromAxisAngle(X,lean);
     upperQ.multiplyQuaternions(yawQ,leanQ);
     torso(style,accent);portrait(style,accent,time,index);
-    limbs(style,accent,phase,time);travelBag(style,accent,time);gift();
+    limbs(style,accent,phase,time);travelBag(style,accent,stepTime);gift();
     baseY=p.y||0;
     put('shadow',[0,.018,0],[.869,.547,1],'#ffffff',[-PI/2,0,0],false);
     if(style.luggage&&p.pose!=='sit')put('shadow',[.43,.019,.62],[.563,.431,1],'#ffffff',[-PI/2,0,0],false);

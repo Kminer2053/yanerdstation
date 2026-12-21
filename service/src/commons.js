@@ -10,6 +10,7 @@ import {createPresence} from './commons-presence.js';
 import {gamePlaces,gameRoomVersion} from './commons-game-core.js';
 import {createAdventureUI,rememberedCharacter} from './commons-adventure.js';
 import {makeGuidePeople} from './commons-guide-people.js';
+import {createWalkSpeed,makeWalkControls} from './commons-walk-speed.js';
 import {createWalkNavigation,createDestinationPreference,destinationModeLabel} from './commons-navigation.js';
 import {orbitPerson,viewPersonFront,movementFromCamera} from './commons-camera-controls.js';
 import {boardNotice} from '../app/seoul-departure-board.js';
@@ -21,6 +22,8 @@ let hall,architecture,custom,indexes,world,presence,navigation,adventure,gameSpo
 const keys=new Set(),stick={x:0,y:0,pointer:null},look={pointer:null,x:0,y:0,startX:0,startY:0},remote=new Map(),labels=new Map();
 const invitation=new URLSearchParams(location.search).get('room'),invite=/^[a-f0-9]{24}$/.test(invitation||'')?invitation:null;
 const destinationPreference=createDestinationPreference();
+const walkSpeed=createWalkSpeed(),walkControls=makeWalkControls(walkSpeed);
+walkControls.mount($('passport-speed'));
 const elapsed=(travel,now)=>travel?(travel.elapsedMs||0)+Math.max(0,now-(travel.receivedAt??now)):0;
 const travelling=()=>!!self.travel&&elapsed(self.travel,performance.now())<self.travel.durationMs;
 const blocked=()=>!entered||overview||moveBusy||travelling()||!!document.querySelector('dialog[open]')||!$('travel-tools').hidden||document.hidden;
@@ -84,7 +87,7 @@ function onReconcile(position,floor,travel){
  self.travel=travel?{...travel,receivedAt:performance.now(),fromFloor,toFloor:floor}:null;
  clearInput();world.setFloor(floor);world.invalidate();updateFloorControls();
 }
-async function moveNode(id,{enterWalkView=true,mode=destinationPreference.mode,message,face,faceSize,label}={}){
+async function moveNode(id,{enterWalkView=true,mode=destinationPreference.mode,message,face,faceSize,label,missionId}={}){
  if(moveBusy||travelling())return false;const target=relocationNode(hall,indexes,id);if(!target){toast('이 지점은 구조물과 겹쳐 이동할 수 없어요. 다른 보행 지점을 선택해 주세요.');return false;}
  const request=++moveRequest;
  clearInput();
@@ -107,13 +110,14 @@ async function moveNode(id,{enterWalkView=true,mode=destinationPreference.mode,m
   if(reached&&enterWalkView)start();
  }else{
   if(enterWalkView)start();
-  reached=await navigation.start({...target,label:label||'선택한 장소'});
+  reached=await navigation.start({...target,missionId,label:label||'선택한 장소'});
  }
  if(request!==moveRequest)return false;
  if(!reached){if(!navigation.active)toast('걷기를 멈췄어요. 이어진 길을 확인하고 다시 출발할 수 있어요.');return false;}
  if(Array.isArray(face)&&Number.isFinite(face[0])&&Number.isFinite(face[2])&&Math.hypot(face[0]-self.x,face[2]-self.z)>.01){self.yaw=Math.atan2(face[0]-self.x,-(face[2]-self.z));self.pitch=0;if(cameraFollow||mode==='teleport'&&frontView)viewPersonFront(self,frontView);world.frameFacility(faceSize);world.invalidate();}if(message)toast(message);return true;
 }
 function refreshDestinationControls(){
+ $('passport-pace').hidden=destinationPreference.mode!=='walk';
  for(const control of document.querySelectorAll('[data-destination-mode]'))control.value=destinationPreference.mode;
  const button=$('facility-move');
  if(!button.disabled)button.textContent=destinationModeLabel(destinationPreference.mode);
@@ -157,16 +161,16 @@ function closestConnection(){
  for(const c of connections){if(c.from.floor!==self.floor)continue;const p=c.from.point,d=Math.hypot(self.x-p[0],self.z-p[2]);if(d<=distance&&traversable(indexes[self.floor],[self.x,self.z],[p[0],p[2]])&&validPoint(indexes[c.to.floor],c.to.point[0],c.to.point[2])){best=c;distance=d;}}
  return best;
 }
-async function travelConnection(c){
+async function travelConnection(c,fast){
  if(!c||moveBusy||travelling())return false;clearInput();moveBusy=true;connectionPending=true;updateFloorControls();
- try{const travel={id:c.id,path:c.actualpath,elapsedMs:0,durationMs:travelDuration(c.actualpath)};await presence.moveTo({floor:c.to.floor,point:c.to.point,move:{kind:'connection',id:c.id},travel});toast(floorLabel(c.to.floor)+'으로 계단·연결 통로를 따라 이동합니다.');return true;}
+ try{const travel={id:c.id,path:c.actualpath,elapsedMs:0,durationMs:travelDuration(c.actualpath)/(fast?.rate??1)};await presence.moveTo({floor:c.to.floor,point:c.to.point,move:{kind:'connection',id:c.id},travel,fast});toast(floorLabel(c.to.floor)+'으로 계단·연결 통로를 따라 이동합니다.');return true;}
  catch(e){toast(e.message||'층간 연결 위치를 다시 확인해 주세요.');return false;}
  finally{moveBusy=false;connectionPending=false;updateFloorControls();}
 }
 async function rideConnection(){const c=closestConnection();if(!c)return;navigation.cancel('manual-connection');await travelConnection(c);}
 function connectionUI(now){
  const ride=closestConnection();if(ride?.id!==nearConnection?.id||ride?.to.floor!==nearConnection?.to.floor){nearConnection=ride;if(ride){$('ride-name').textContent=ride.type==='stairs'?'계단':ride.type==='elevator'?'엘리베이터':'에스컬레이터';$('ride-floor').textContent='등록 연결 · '+floorLabel(ride.from.floor)+' → '+floorLabel(ride.to.floor);}}
- $('connection-prompt').hidden=!ride;const travel=travelling();$('travel-status').hidden=!travel&&!moveBusy;if(travel)$('travel-status').textContent=floorLabel(self.floor)+'으로 이동 중 · '+Math.max(1,Math.ceil((self.travel.durationMs-elapsed(self.travel,now))/1000))+'초';else if(moveBusy)$('travel-status').textContent='이동 위치를 확인하고 있어요…';
+ $('connection-prompt').hidden=!ride||!!navigation?.target?.missionId;const travel=travelling();$('travel-status').hidden=!travel&&!moveBusy;if(travel)$('travel-status').textContent=floorLabel(self.floor)+'으로 이동 중 · '+Math.max(1,Math.ceil((self.travel.durationMs-elapsed(self.travel,now))/1000))+'초';else if(moveBusy)$('travel-status').textContent='이동 위치를 확인하고 있어요…';
  if($('walking-prompt'))$('walking-prompt').hidden=!navigation?.active||travel||moveBusy;
 }
 function renderLabels(people){
@@ -180,7 +184,7 @@ function initNpc(){
 function visualPerson(person,now){
  if(!person.travel)return person;const sampled=sampleTravel(person.travel,elapsed(person.travel,now));return sampled?{...person,...sampled,moving:true,jump:0,inTransit:true}:person;
 }
-let previous=0;
+let previous=0,stepTime=0;
 function frame(now){
  raf=requestAnimationFrame(frame);if(document.hidden){previous=now;return;}const dt=Math.min(.05,Math.max(0,(now-previous)/1000));previous=now;const time=now/1000;
  if(self.travel&&elapsed(self.travel,now)>=self.travel.durationMs){const last=sampleTravel(self.travel,self.travel.durationMs);if(last)self.yaw=last.yaw;self.travel=null;world.invalidate();updateFloorControls();}
@@ -190,8 +194,11 @@ function frame(now){
   const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?3.4:2.6;
   if(!navigation.active)[dx,dz]=movementFromCamera(self,forward,side,dt*speed);
  }
- const oldX=self.x,oldZ=self.z;navigation.tick(dt,{paused:!entered||moveBusy||!!document.querySelector('dialog[open]'),canMove:presence.canMove(),inTransit:travelling()});const ix=indexes[self.floor],[x,z]=dx||dz?slide(ix,self.x,self.z,dx,dz):[self.x,self.z];self.moving=Math.hypot(x-oldX,z-oldZ)>.0001;self.x=x;self.z=z;self.y=groundAt(ix,x,z);if((dx||dz)&&self.moving)self.yaw=Math.atan2(x-oldX,-(z-oldZ));self.yaw=Math.atan2(Math.sin(self.yaw),Math.cos(self.yaw));if(navigation.active&&cameraFollow)self.cameraYaw+=shortAngle(self.cameraYaw,self.yaw)*Math.min(1,dt*4);
+ const rate=navigation.target?.missionId?walkSpeed.rate:1;
+ const oldX=self.x,oldZ=self.z;navigation.tick(dt,{paused:!entered||moveBusy||!!document.querySelector('dialog[open]'),canMove:presence.canMove(),inTransit:travelling()});const ix=indexes[self.floor],[x,z]=dx||dz?slide(ix,self.x,self.z,dx,dz):[self.x,self.z];self.moving=Math.hypot(x-oldX,z-oldZ)>.0001;self.x=x;self.z=z;self.y=groundAt(ix,x,z);if((dx||dz)&&self.moving)self.yaw=Math.atan2(x-oldX,-(z-oldZ));self.yaw=Math.atan2(Math.sin(self.yaw),Math.cos(self.yaw));if(navigation.active&&cameraFollow)self.cameraYaw+=shortAngle(self.cameraYaw,self.yaw)*Math.min(1,dt*4*Math.sqrt(rate));
  if(self.moving||now>poseUntil)self.pose='idle';const age=(now-jumpAt)/1000;self.jump=!travelling()&&age>=0&&age<.65?Math.sin(age/.65*Math.PI)*.55:0;
+ if(self.moving||self.travel)stepTime+=dt*rate;
+ self.stepTime=stepTime;
  if(!self.travel)presence.record(self.x,self.z,self.floor);presence.update(now);
  const people=[visualPerson(self,now)],alive=new Set();for(const p of presence.peers(now)){
   alive.add(p.id);let r=remote.get(p.id);if(!r||r.floor!==p.floor){r={...p,y:p.y??groundAt(indexes[p.floor],p.x,p.z)};remote.set(p.id,r);}const gap=Math.hypot(r.x-p.x,r.z-p.z);r.x+=(p.x-r.x)*Math.min(1,dt*6);r.z+=(p.z-r.z)*Math.min(1,dt*6);r.y=p.y??groundAt(indexes[p.floor],p.x,p.z);r.yaw+=shortAngle(r.yaw,p.yaw)*Math.min(1,dt*7);r.color=p.color;r.character=p.character;r.heldItem=p.heldItem||'';r.pose=p.pose;r.moving=gap>.05;r.jump=p.pose==='jump'?.28:0;r.travel=p.travel?{...p.travel,receivedAt:p.receivedAt,fromFloor:Object.keys(hall.floors).sort((a,b)=>Math.abs(hall.floors[a].height-p.travel.path[0][1])-Math.abs(hall.floors[b].height-p.travel.path[0][1]))[0],toFloor:p.floor}:null;people.push(visualPerson(r,now));
@@ -215,16 +222,35 @@ function inputs(){
  pad.addEventListener('pointerdown',e=>{if(blocked()||stick.pointer!==null)return;moveRequest++;navigation.cancel('manual');e.preventDefault();stick.pointer=e.pointerId;pad.setPointerCapture(e.pointerId);moveStick(e);});pad.addEventListener('pointermove',moveStick);const release=e=>{if(e.pointerId===stick.pointer){stick.pointer=null;stick.x=stick.y=0;$('stick').style.transform='';}};pad.addEventListener('pointerup',release);pad.addEventListener('pointercancel',release);
 }
 function initNavigation(){
- const prompt=document.createElement('aside');prompt.id='walking-prompt';prompt.className='walking-prompt';prompt.hidden=true;prompt.setAttribute('aria-label','목적지까지 걷기');const caption=document.createElement('span'),stop=document.createElement('button');stop.type='button';stop.textContent='걷기 멈추기';prompt.append(caption,stop);$('commons').append(prompt);stop.onclick=()=>{moveRequest++;navigation.cancel('manual');toast('걷기를 멈췄어요. 직접 움직이거나 다른 목적지를 고를 수 있어요.');};
+ const prompt=document.createElement('aside');prompt.id='walking-prompt';prompt.className='walking-prompt';prompt.hidden=true;prompt.setAttribute('aria-label','목적지까지 걷기');const caption=document.createElement('span'),stop=document.createElement('button');stop.type='button';stop.textContent='걷기 멈추기';const speed=document.createElement('div');
+ speed.id='walking-speed';speed.className='walk-speed';speed.setAttribute('role','group');speed.setAttribute('aria-label','이동 중 걷기 속도');
+ walkControls.mount(speed);
+ prompt.append(caption,speed,stop);$('commons').append(prompt);stop.onclick=()=>{moveRequest++;navigation.cancel('manual');toast('걷기를 멈췄어요. 직접 움직이거나 다른 목적지를 고를 수 있어요.');};
  const front=document.createElement('button');front.id='front-view';front.type='button';front.title='V 키 또는 이 버튼으로 내 캐릭터의 정면을 봅니다. 화면 드래그는 시점만 회전합니다.';front.setAttribute('aria-label','내 캐릭터 정면 보기');front.setAttribute('aria-pressed','false');front.innerHTML='☺ <span>내 정면 보기</span>';$('view-toggle').before(front);front.onclick=()=>{if(moveBusy||travelling())return;setFirst(false);view(false);frontView=!frontView;cameraFollow=!frontView;viewPersonFront(self,frontView);front.setAttribute('aria-pressed',String(frontView));front.innerHTML=frontView?'↶ <span>뒤에서 보기</span>':'☺ <span>내 정면 보기</span>';world.invalidate();};
- navigation=createWalkNavigation({hall,indexes,getSelf:()=>self,onConnection:travelConnection,onRoute:plan=>world.showRoute(plan),onState:state=>{prompt.hidden=!state.active;if(state.active)caption.textContent=state.target.label+'까지 경로를 따라 걷는 중';if(state.arrived)world.clearRoute();}});
+ navigation=createWalkNavigation({
+  hall,indexes,getSelf:()=>self,getRate:()=>walkSpeed.rate,
+  recordStep:(x,z,floor,fast)=>presence.record(x,z,floor,fast),
+  onConnection:travelConnection,onRoute:plan=>world.showRoute(plan),
+  onState:state=>{
+   prompt.hidden=!state.active;
+   speed.hidden=!state.target?.missionId;
+   if(state.active){
+    if(state.target.missionId){
+     clearTimeout(toastTimer);
+     $('toast').classList.remove('on');
+    }
+    caption.textContent=state.target.label+'까지 경로를 따라 걷는 중';
+   }
+   if(state.arrived)world.clearRoute();
+  }
+ });
 }
 async function boot(){
  try{
   const responses=await Promise.all(['/data/commons/hall.json','/data/commons/architecture.json','/data/commons/custom.json'].map(url=>fetch(url,{cache:'no-cache'})));if(responses.some(r=>!r.ok))throw Error('공간 자료를 불러오지 못했어요.');[hall,architecture,custom]=await Promise.all(responses.map(r=>r.json()));if(architecture.hallVersion!==hall.version||custom.hallVersion!==hall.version)throw Error('공간 자료의 버전이 다릅니다. 새로 열어 주세요.');indexes=makeIndexes(hall,architecture,custom);$('revision').textContent=hall.revision;
   const spawn=hall.floors['2F'].spawn;self.x=spawn[0];self.y=spawn[1];self.z=spawn[2];collectPlaces();connections=directedConnections(hall);gameSpots=gamePlaces(hall,custom,indexes);
   world=await createCommonsWorld({host:$('scene'),hall,architecture,custom,indexes,onFacility:showFacility,onPosition:requestPosition,onError:toast,onStats:s=>{syncGraphics();$('stats').textContent=`${s.renders} 렌더/초 · 화면 루프 ${s.fps}Hz\n${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} 삼각형\n텍스처 ${s.textures} · 도형 ${s.geometries}\n${floorLabel(self.floor)} · ${self.moving?'이동':'정지'} · (${self.x.toFixed(1)}, ${self.z.toFixed(1)})m\n정지 중에는 필요할 때만 렌더링`;}});
-  world.setFloor(self.floor);world.setOverview(false);syncGraphics();presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
+  world.setFloor(self.floor);world.setOverview(false);syncGraphics();presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{missionId:p.id,mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
   roomState({connected:false});
   previous=performance.now();
   world.tick({self,people:[self],time:previous/1000,dt:0,active:true,opening:true});

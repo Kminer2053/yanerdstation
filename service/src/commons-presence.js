@@ -2,8 +2,8 @@
 // drains the ordinary source-floor trail before sending one immutable move.
 import {createWalkTrail} from './commons-walk-trail.js';
 export function createPresence({version,getSelf,onState,onReconcile,onNotice,onGame,canTraverse}){
- const trail=createWalkTrail({canTraverse});let session=null,peers=[],trailFloor='2F',pending=null,relocation=null,gameTask=null,busy=false,next=0,lastSeen=0,closed=false,failed=false,joinGeneration=0;
- const resetTrail=(floor,position=[getSelf().x,getSelf().z])=>{trailFloor=floor;trail.reset(floor,position);};resetTrail(getSelf().floor||'2F');
+ const trail=createWalkTrail({canTraverse});let fastWalk=null,session=null,peers=[],trailFloor='2F',pending=null,relocation=null,gameTask=null,busy=false,next=0,lastSeen=0,closed=false,failed=false,joinGeneration=0;
+ const resetTrail=(floor,position=[getSelf().x,getSelf().z])=>{fastWalk=null;trailFloor=floor;trail.reset(floor,position);};resetTrail(getSelf().floor||'2F');
  const emit=extra=>onState?.({connected:!!session,room:session?.room,count:session?peers.length:0,expiresAt:session?.expiresAt,failed,moving:!!relocation,...extra});
  const body=(s,extra={})=>({room:s.room,id:s.id,...extra});
  const rounded=v=>+v.toFixed(3);
@@ -43,11 +43,14 @@ export function createPresence({version,getSelf,onState,onReconcile,onNotice,onG
   if(relocation?.drained){
    const target=relocation.target,source=relocation.source;
    if(trailFloor!==source.floor||trail.length)throw Error('출발 위치를 다시 동기화해 주세요.');
-   pending={move:true,count:0,payload:body(s,{seq:s.seq+1,floor:target.floor,x:target.x,z:target.z,yaw:source.yaw,pose:'idle',path:[],move:relocation.move,character:getSelf().character})};
+   pending={move:true,count:0,payload:body(s,{seq:s.seq+1,floor:target.floor,x:target.x,z:target.z,yaw:source.yaw,pose:'idle',path:[],move:relocation.move,...(relocation.fast?{fastWalk:relocation.fast}:{}),character:getSelf().character})};
   }else{
    const self=relocation?.source||getSelf(),floor=self.floor||'2F';
    if(trailFloor!==floor)resetTrail(floor);const frozen=trail.freeze();
-   pending={move:false,count:frozen.count,payload:body(s,{seq:s.seq+1,floor,x:rounded(self.x),z:rounded(self.z),yaw:rounded(self.yaw),pose:self.jump>0?'jump':self.pose,path:frozen.path,character:self.character,...(gameTask?{game:{...gameTask.action}}:{})})};
+   pending={move:false,count:frozen.count,payload:body(s,{seq:s.seq+1,floor,x:rounded(self.x),z:rounded(self.z),yaw:rounded(self.yaw),pose:self.jump>0?'jump':self.pose,path:frozen.path,...(fastWalk?{fastWalk}:{}),character:self.character,...(gameTask?{game:{...gameTask.action}}:{})})};
+   // Freeze the maximum rate along with its trail, including the last
+   // few metres if the player already arrived or slowed down before sync.
+   fastWalk=null;
   }
  }
  async function sync(now){
@@ -79,14 +82,14 @@ export function createPresence({version,getSelf,onState,onReconcile,onNotice,onG
     leaveRequest(session);rejectGame('새 여행을 시작했어요.');session={room:data.room,id:data.id,token:data.token,seq:data.seq,expiresAt:data.expiresAt,floor:data.floor||'2F'};peers=data.peers.map(p=>({...p,receivedAt:performance.now()}));resetTrail(session.floor);pending=null;failed=false;lastSeen=performance.now();next=lastSeen+1200;reconcile(data);emit();if(data.game)onGame?.(data.game);return data.room;
    }finally{busy=false;}
   },
-  moveTo({floor,point,move,travel=null}){
+  moveTo({floor,point,move,travel=null,fast}){
    if(closed)return Promise.reject(Error('공간 연결이 끝났어요. 다시 열어 주세요.'));
    if(gameTask)return Promise.reject(Error('미션을 확인하고 있어요. 잠깐 기다려 주세요.'));
    if(relocation)return Promise.reject(Error('선택한 위치로 이동 중이에요. 잠시 기다려 주세요.'));
    if(!Array.isArray(point)||point.length!==3||!point.every(Number.isFinite)||!floor||!move)return Promise.reject(Error('이동할 위치를 확인해 주세요.'));
    if(!session){onReconcile?.([point[0],point[2]],floor,travel);return Promise.resolve({position:[point[0],point[2]],floor,travel});}
    const self=getSelf(),source={floor:self.floor||'2F',x:rounded(self.x),z:rounded(self.z),yaw:rounded(self.yaw),pose:'idle',jump:0};
-   return new Promise((resolve,reject)=>{relocation={source,target:{floor,x:rounded(point[0]),z:rounded(point[2])},move:{...move},drained:false,resolve,reject};emit();});
+   return new Promise((resolve,reject)=>{relocation={source,target:{floor,x:rounded(point[0]),z:rounded(point[2])},move:{...move},fast,drained:false,resolve,reject};emit();});
   },
   leave(){leaveRequest(session);reset('공유방에서 나왔어요. 이동 위치를 다시 선택해 주세요.');},
   act(action){
@@ -94,8 +97,12 @@ export function createPresence({version,getSelf,onState,onReconcile,onNotice,onG
    if(gameTask||relocation)return Promise.reject(Error('진행 중인 동작이 끝나면 다시 시도해 주세요.'));
    return new Promise((resolve,reject)=>{gameTask={action:{...action},resolve,reject};next=0;});
   },
-  record(x,z,floor=getSelf().floor||'2F'){
-   if(!session||relocation)return;if(floor!==trailFloor)resetTrail(floor,[x,z]);return trail.record(x,z);
+  record(x,z,floor=getSelf().floor||'2F',fast){
+   if(!session||relocation)return;
+   if(floor!==trailFloor)resetTrail(floor,[x,z]);
+   if(!trail.record(x,z))return false;
+   if(fast&&(!fastWalk||fastWalk.rate<fast.rate))fastWalk={...fast};
+   return true;
   },
   canMove(){return !relocation&&!gameTask&&(!session||!failed&&trail.length<31);},
   update(now){sync(now);},
