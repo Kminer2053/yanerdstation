@@ -20,12 +20,23 @@
    </div>
    <button id="start" class="primary" type="button" disabled>나의 여행 시작하기 <span>→</span></button>
   </section>
-  <aside class="journey-hud" aria-label="나의 여행 진행"><div class="journey-hud-head"><span>SEOUL PASSPORT</span><b id="passport-progress">0 / 6</b></div><div class="journey-progress"><i id="passport-fill"></i></div><button id="passport-hud-open"><span id="passport-caption">안내센터에서 출발</span><b>여권 열기 ↗</b></button><span id="held-label" hidden></span></aside>
+  <aside class="journey-hud" aria-label="나의 여행 진행">
+    <button id="passport-hud-open" type="button" aria-haspopup="dialog" aria-controls="passport-panel">
+      <img id="passport-hud-icon" alt="" width="48" height="48">
+      <span class="hud-ticket">
+        <span class="journey-hud-head"><span>서울역 여행 여권</span><b id="passport-progress">0 / 6</b></span>
+        <span class="journey-progress"><i id="passport-fill"></i></span>
+        <span id="passport-caption">안내센터에서 출발</span>
+      </span>
+      <span class="hud-open-mark" aria-hidden="true">›</span>
+    </button>
+    <span id="held-label" hidden></span>
+  </aside>
   <div class="world-caption"><span class="live-dot"></span><span id="world-label">서울역 여행체험</span><button id="help-open" title="조작법과 자료 기준">?</button></div>
   <section class="toolbar" aria-label="여행 도구">
    <button id="tools-toggle" class="tools-toggle" type="button" aria-label="여행 도구 열기" aria-controls="travel-tools" aria-expanded="false"><span aria-hidden="true">⋯</span></button>
    <div id="travel-tools" class="travel-tools" hidden>
-    <button id="passport-open" type="button" aria-label="여행 미션 여권" title="여행 여권">▤ <span>여행 여권</span></button>
+    <button id="passport-open" type="button" aria-haspopup="dialog" aria-controls="passport-panel" aria-label="여행 미션 여권" title="여행 여권">▤ <span>여행 여권</span></button>
     <button id="bag-open" type="button" aria-label="여행 가방" title="여행 가방">▣ <span>여행 가방 <b id="bag-count">0</b></span></button>
     <button id="traveller-open" type="button" aria-label="캐릭터 바꾸기" title="캐릭터 바꾸기">♙ <span>캐릭터 바꾸기 <small id="character-name">나의 여행자</small></span></button>
     <button id="last-photo" type="button" aria-label="최근 여행 사진 보기" title="최근 여행 사진" hidden>▧ <span>나의 사진</span></button>
@@ -47,7 +58,35 @@
   <div id="loading" class="loading" role="status"><span class="loader"></span><span id="loading-note">서울역 2·3층을 불러오고 있어요.</span><button id="retry" hidden>다시 불러오기</button></div>
   <aside class="panel" id="facility-panel" hidden aria-labelledby="facility-title"><div class="panel-head"><span class="eyebrow">PLACES IN SEOUL STATION</span><button data-close="facility-panel" aria-label="시설 목록 닫기">×</button></div><h2 id="facility-title">어디에서 만날까요?</h2><p class="fine">층과 장소를 확인하고 가까운 보행 지점으로 이동하세요.</p><div class="place-filters" aria-label="시설 목록 층 선택"><button data-list-floor="all" aria-pressed="true">전체</button><button data-list-floor="2F" aria-pressed="false">2층</button><button data-list-floor="3F" aria-pressed="false">3층</button></div><div id="facility-list"></div></aside>
   <aside class="panel facility-info" id="facility-info" hidden aria-labelledby="facility-name"><div class="panel-head"><span class="eyebrow" id="facility-floor">SEOUL STATION</span><button data-close="facility-info" aria-label="시설 정보 닫기">×</button></div><h2 id="facility-name"></h2><img id="facility-photo" alt="등록된 매장·시설 사진" hidden><p id="facility-notes"></p><dl id="facility-facts"></dl><div id="facility-products"></div><label class="destination-mode">이동 방식<select data-destination-mode><option value="teleport">순간이동</option><option value="route">경로 표시</option><option value="walk" selected>경로 따라 걷기</option></select></label><button id="facility-move" class="primary">경로 따라 걷기</button><a id="facility-precise" class="text-button" target="_blank" rel="noopener">정밀 지도에서 확인 ↗</a></aside>
-  <aside class="panel passport-panel" id="passport-panel" hidden aria-labelledby="passport-title"><div class="panel-head"><span class="eyebrow">YOUR LITTLE JOURNEY</span><button data-game-close="passport-panel" aria-label="여행 여권 닫기">×</button></div><div class="passport-cover"><span class="passport-crest">S₁</span><p id="passport-mode">나만의 서울역 여행</p><h2 id="passport-title">서울역 여행 여권</h2><div id="passport-stamps" aria-label="여행 스탬프"></div></div><p class="panel-intro">마음이 가는 곳부터 출발해요.<br>각 장소에서 직접 체험하면 스탬프가 남아요.</p><label class="destination-mode">이동 방식<select data-destination-mode><option value="teleport">순간이동</option><option value="route">경로 표시</option><option value="walk" selected>경로 따라 걷기</option></select></label><div id="mission-list"></div></aside>
+  <dialog class="passport-panel" id="passport-panel" hidden aria-labelledby="passport-title">
+    <button class="passport-close" type="button" data-game-close="passport-panel" aria-label="여행 여권 닫기" autofocus>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+    <section class="passport-page">
+      <header class="passport-cover">
+        <div class="passport-sign"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="16" rx="4"/><path d="M5 10h14m-7-8v8M9 14h.1m5.9 0h.1M9 18l-4 4m10-4 4 4m-12-1h10"/></svg>SEOUL PASSPORT</div>
+        <h2 id="passport-title">서울역 여행 여권</h2>
+        <p id="passport-mode">나만의 서울역 여행</p>
+      </header>
+      <section class="stamp-album" aria-label="모은 스탬프">
+        <div class="stamp-heading">
+          <h3 id="stamp-title">여행 스탬프</h3>
+          <span id="stamp-count" aria-live="polite">0 / 6</span>
+        </div>
+        <div id="passport-stamps" role="group" aria-label="그림을 눌러 코스 살펴보기"></div>
+        <p id="passport-hint">그림을 누르면 코스 설명을 볼 수 있어요.</p>
+      </section>
+    </section>
+    <section class="passport-itinerary" aria-labelledby="itinerary-title">
+      <header class="itinerary-head">
+        <h3 id="itinerary-title">여행 코스</h3>
+        <label class="destination-mode"><span>이동 방식</span><select data-destination-mode>
+          <option value="teleport">순간이동</option><option value="route">경로 표시</option><option value="walk" selected>경로 따라 걷기</option>
+        </select></label>
+      </header>
+      <div id="mission-list" tabindex="0" role="region" aria-label="서울역 여행 코스 여섯 곳"></div>
+    </section>
+  </dialog>
   <aside class="panel bag-panel" id="bag-panel" hidden aria-labelledby="bag-title"><div class="panel-head"><span class="eyebrow">COLLECT LITTLE JOYS</span><button data-game-close="bag-panel" aria-label="여행 가방 닫기">×</button></div><h2 id="bag-title">오늘의 여행 가방</h2><p class="panel-intro">좋아하는 소품을 손에 들어 보세요.<br>함께 걷는 친구에게도 보인답니다.</p><label class="destination-mode">이동 방식<select data-destination-mode><option value="teleport">순간이동</option><option value="route">경로 표시</option><option value="walk" selected>경로 따라 걷기</option></select></label><div id="bag-items"></div><p class="fine">이 여행에서 모은 게임 소품이에요.</p></aside>
  </main>
  <dialog id="position-dialog"><div class="dialog-head"><span class="eyebrow">START WALKING HERE</span><button data-close-dialog="position-dialog" aria-label="이동 위치 선택 닫기">×</button></div><h2>이곳으로 안내할까요?</h2><p id="position-label"></p><label class="destination-mode">이동 방식<select data-destination-mode><option value="teleport">순간이동</option><option value="route">경로 표시</option><option value="walk" selected>경로 따라 걷기</option></select></label><button id="confirm-position" class="primary">경로 따라 걷기</button></dialog>
@@ -66,7 +105,17 @@
  </dialog>
  <dialog id="traveller-dialog"><div class="dialog-head"><span class="eyebrow">MEET YOUR TRAVELLER</span><button data-close-dialog="traveller-dialog" aria-label="캐릭터 선택 닫기">×</button></div><h2>오늘의 나를 골라요.</h2><p>기본 여행자를 고른 뒤 나만의 스타일로 꾸며보세요.</p><div id="traveller-characters" class="character-grid" role="group" aria-label="여행 캐릭터 선택"></div><button class="dress-link" type="button" id="travel-dress">직접 꾸미기 <span>↗</span></button><button class="primary" data-close-dialog="traveller-dialog">이 여행자로 계속하기</button></dialog>
  <dialog id="staff-dialog" class="staff-dialog"><div class="dialog-head"><span class="eyebrow">WELCOME TO SEOUL</span><button data-close-dialog="staff-dialog" aria-label="역무원 안내 닫기">×</button></div><span class="staff-portrait" aria-hidden="true">S₁</span><p class="staff-name" id="staff-name">서울역 안내센터 역무원</p><h2>오늘은 어디로 떠나세요?</h2><p>출발 전, 서울역에서 작은 여행은 어떠세요?<br>TRAIN MATES에서 철도블럭을 받아 두 포토스폿에서 사진을 찍어 보세요.</p><p>스토리웨이의 구운란사이도 챙겨 보시고요.<br>마지막으로 3층 인생네컷에서 오늘의 추억을 완성해요.</p><button id="staff-missions" class="primary">여행 여권 펼치기 →</button></dialog>
- <dialog id="reward-dialog" class="reward-dialog"><div class="dialog-head"><span class="eyebrow">A LITTLE GIFT FOR YOU</span><button data-close-dialog="reward-dialog" aria-label="획득한 소품 안내 닫기">×</button></div><div id="reward-art"></div><h2 id="reward-name"></h2><p id="reward-note"></p><button id="reward-continue" class="primary">손에 들고 여행 계속하기 →</button></dialog>
+ <dialog id="storyway-plus" aria-labelledby="plus-title">
+   <div class="dialog-head"><span class="eyebrow">STORYWAY PLUS</span><button data-close-dialog="storyway-plus" aria-label="스토리웨이플러스 닫기">×</button></div>
+   <h2 id="plus-title"></h2><p class="plus-note"></p>
+   <div class="plus-stores">
+     <a data-store="ios"><img width="132" height="132" alt="아이폰용 앱 QR 코드" src="/assets/commons/passport/plus-ios.png">App Store ↗</a>
+     <a data-store="android"><img width="132" height="132" alt="안드로이드용 앱 QR 코드" src="/assets/commons/passport/plus-android.png">Google Play ↗</a>
+   </div>
+   <p>휴대폰 카메라로 QR 코드를 비추면 앱을 설치하거나 열 수 있어요.</p>
+   <a class="plus-web"></a>
+ </dialog>
+ <dialog id="reward-dialog" class="reward-dialog"><div class="dialog-head"><span class="eyebrow">A LITTLE GIFT FOR YOU</span><button data-close-dialog="reward-dialog" aria-label="획득한 소품 안내 닫기">×</button></div><div id="reward-art"></div><h2 id="reward-name"></h2><p id="reward-note"></p><div id="reward-more"></div><button id="reward-continue" class="primary">손에 들고 여행 계속하기 →</button></dialog>
  <dialog id="photo-dialog" class="photo-dialog"><div class="dialog-head"><span class="eyebrow">MEMORIES IN SEOUL</span><button id="photo-close" data-close-dialog="photo-dialog" aria-label="사진 촬영 닫기">×</button></div><div class="photo-heading"><div><h2 id="photo-title">서울역 인증샷</h2><p id="photo-place"></p></div><span id="photo-progress">4가지 포즈</span></div><div class="photo-workspace"><div class="photo-stage"><img id="photo-frame" alt="실제 3D 서울역에서 촬영한 여행 사진" hidden><span id="photo-countdown" hidden></span></div><div id="photo-thumbs" aria-label="촬영한 사진"></div></div><p id="photo-status" role="status"></p><label class="photo-pose-label">나의 포즈<select id="photo-pose"><option value="auto">여행 포즈 모음</option><option value="wave">반가운 인사</option><option value="cheer">두 팔 만세</option><option value="bow">정중한 인사</option><option value="idle">편안한 한 컷</option></select></label><div class="photo-actions"><button class="primary" id="photo-start">촬영 시작</button><button id="photo-retake" hidden>다시 찍기</button><button class="primary" id="photo-download" hidden>사진 저장 ↓</button><button id="photo-share" hidden>사진 공유 ↗</button></div></dialog>
  <dialog id="graphics-dialog" aria-labelledby="graphics-title">
    <div class="dialog-head"><h2 id="graphics-title">시간대와 화질</h2><button data-close-dialog="graphics-dialog" aria-label="닫기">×</button></div>

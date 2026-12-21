@@ -1,7 +1,9 @@
+import {storywayLink} from './commons-storyway.js';
 import './commons.css';
 import './commons-navigation.css';
 import './commons-wardrobe.css';
 import './commons-welcome.css';
+import './commons-passport.css';
 import {PALETTE,SPAWN,makeIndexes,validPoint,groundAt,slide,traversable,nearestCell,shortAngle,directedConnections,relocationNode,sampleTravel,travelDuration} from './commons-core.js';
 import {createCommonsWorld} from './commons-world.js';
 import {createPresence} from './commons-presence.js';
@@ -142,6 +144,8 @@ function showFacility(id){
  const photo=hall.facades.find(p=>p.facilityId===f.id)||(custom.photos||[]).find(p=>p.facilityId===f.id||p.assetId===f.assetId);$('facility-photo').hidden=!photo;if(photo)$('facility-photo').src=photo.detailImage?.url||photo.sourceImage;
  $('facility-facts').replaceChildren();for(const [term,value]of [['층',floorLabel(f.floor)],['분류',f.category],['영업시간',f.hours],['시설 ID',f.id.startsWith('asset:')?null:f.id]]){if(!value)continue;const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=term;dd.textContent=value;$('facility-facts').append(dt,dd);}
  $('facility-products').replaceChildren();if(f.products?.length){const ul=document.createElement('ul');for(const p of f.products){const li=document.createElement('li');li.textContent=p.name+(p.price_text?' · '+p.price_text:p.price?' · '+Number(p.price).toLocaleString('ko-KR')+'원':'');ul.append(li);}$('facility-products').append(ul);}
+ const offer=gameSpots.find(p=>p.facilityId===f.id&&p.kind==='claim');
+ if(offer)$('facility-products').append(storywayLink(offer.item));
  const target=nodeForFacility(f);$('facility-move').disabled=!target;$('facility-move').textContent=target?destinationModeLabel(destinationPreference.mode):'이동할 보행 지점이 등록되지 않았어요';
  const focus=f.reference?.focus;$('facility-precise').hidden=!f.reference;if(f.reference){const params=new URLSearchParams({site:'S202103',floor:f.floor,catalogFocus:'1',lon:f.reference.lon,lat:f.reference.lat,height:f.reference.height,...(f.alias?{imageId:f.alias}:{}),label:f.name,...Object.fromEntries(Object.entries(focus||{}).filter(([,v])=>['string','number'].includes(typeof v)))});$('facility-precise').href='/app/?'+params;}
 }
