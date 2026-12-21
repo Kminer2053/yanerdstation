@@ -30,9 +30,6 @@ void main(){
   gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5)*.009;
 }`;
 const uniform=value=>({value});
-const lightSets={
-  noon:[.48,.41,0,0,.98], golden:[.9,.57,1,0,1.03], night:[.90,.57,1,1,1.00]
-};
 export function createLight(ctx, initialLow=false){
   const {scene,camera,renderer,shells,shops,pavement,roof,floor,ambient,sun,customWorld,hall,indexes,screens,signs}=ctx;
   const hdr=renderer.extensions.has('EXT_color_buffer_float');
@@ -49,7 +46,7 @@ export function createLight(ctx, initialLow=false){
   const finalMat=new T.ShaderMaterial({uniforms:{source:uniform(null),gain:uniform(1),night:shared.night,low:uniform(initialLow)},vertexShader:fullscreen,fragmentShader:finish,depthTest:false,depthWrite:false});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),finalMat);
   quad.frustumCulled=false;finalScene.add(quad);
-  let mainRT=null,mirrorRT=null,lastMask='',isOn=false,dim=initialLow,mode='golden',lastMirror=-10;
+  let mainRT=null,mirrorRT=null,lastMask='',isOn=false,dim=initialLow,lastMirror=-10;
   const people=createTravelers({scene,hall,indexes,index:indexes['2F'],low:dim});
   const actors=scene.children.filter(o=>o.isInstancedMesh&&/^avatar:(head|coat|hips|skirt|legs|shoes|arms|case|bag|backpack|hair)$/.test(o.name));
   const cast=shadows(renderer,people,shared,actors),effects=atmosphere(scene,shared);
@@ -115,27 +112,36 @@ export function createLight(ctx, initialLow=false){
     mainRT?.dispose();mirrorRT?.dispose();mainRT=mirrorRT=null;
     shared.mirror.value=finalMat.uniforms.source.value=null;
   }
-  function draw(time,{classic=false,low=false,period='golden',self,floorId='2F',crowd=true,photo=false}={}){
+  const noonSun=new T.Color(0xfff0d6),warmSun=new T.Color(0xffc387),nightSun=new T.Color(0xffc99d);
+  const daylightSky=new T.Color(0xd9ebff),nightSky=new T.Color(0x9ac2ff);
+  function draw(time,{classic=false,low=false,lighting,grade,self,floorId='2F',crowd=true,photo=false}={}){
     const level=hall.floors[floorId].height;
     if(level!==shared.level.value||photo)lastMirror=-10;
     shared.level.value=level;
     effects.group.visible=!classic;
     if(classic){
-      reset();people.group.visible=false;renderer.render(scene,camera);return;
+      reset();
+      // Keep the overhead map legible at night, without re-enabling mirrors.
+      const {warmth,darkness}=lighting;
+      sun.color.copy(origSunColor).lerp(warmSun,warmth).lerp(nightSun,darkness);
+      sun.intensity=2.1-1.15*darkness;
+      ambient.color.copy(origAmbient).lerp(nightSky,darkness);
+      ambient.intensity=2.4-.65*darkness;
+      people.group.visible=false;renderer.render(scene,camera);return;
     }
     if(!isOn)enable();
     if(dim!==low){dim=low;lastMirror=-10;recycle()}
-    if(mode!==period){mode=period;lastMirror=-10}
-    const [dx,dz,sunset,night,gain]=lightSets[mode];
+    const {dx,dz,warmth:sunset,darkness:night,gain}=lighting;
+    if(shared.night.value!==night||shared.sunset.value!==sunset)lastMirror=-10;
     dir.set(dx,1,dz);
     const key=[dx,dz,dim,level].join('/');
     if(lastMask!==key){
       shared.occlusion.value?.dispose();shared.occlusion.value=occluders(maskSources,dim,dir,level);lastMask=key;
     }
     shared.night.value=night;shared.sunset.value=sunset;
-    sun.color.set(night?0xffc99d:sunset?0xffc387:0xfff0d6);sun.position.copy(dir);
-    sun.intensity=night?1.36:3.8;ambient.intensity=night?1.15:1.62;
-    ambient.color.set(night?0x9ac2ff:0xd9ebff);
+    sun.color.copy(noonSun).lerp(warmSun,sunset).lerp(nightSun,night);sun.position.copy(dir);
+    sun.intensity=3.8-2.44*night;ambient.intensity=1.62-.47*night;
+    ambient.color.copy(daylightSky).lerp(nightSky,night);
     for(const o of scene.children){
       if(o.isGroup&&!o.name) for(const mesh of o.children)if(mesh.isMesh&&mesh.material.map)adapt(mesh,mesh.renderOrder===3?5:2);
     }
@@ -150,17 +156,17 @@ export function createLight(ctx, initialLow=false){
     cast.update(dim,people.group.visible);
     effects.update(time,size.y,dim||reduced);
     const w=size.x,h=size.y;
-    if(!mainRT){
-      mainRT=target(w,h);
-      mainRT.samples=dim?0:Math.min(4,renderer.capabilities.maxSamples);
-    }
+    // Keep the MSAA allocation bounded on large / high-DPI displays.
+    const samples=dim||grade===1?0:Math.min(grade===3&&w*h<=2400000?4:2,renderer.capabilities.maxSamples);
+    if(mainRT&&mainRT.samples!==samples){mainRT.dispose();mainRT=null}
+    if(!mainRT){mainRT=target(w,h);mainRT.samples=samples}
     mainRT.setSize(w,h);
-    const scale=Math.min(1,768/Math.max(w,h));
+    const scale=Math.min(1,[0,512,768,1024][grade]/Math.max(w,h));
     if(!dim){
       if(!mirrorRT)mirrorRT=target(1,1);
       if(mirrorRT.width!==Math.ceil(w*scale)||mirrorRT.height!==Math.ceil(h*scale))lastMirror=-10;
       mirrorRT.setSize(Math.ceil(w*scale),Math.ceil(h*scale));
-      if(time-lastMirror>.025||time<lastMirror){
+      if(time-lastMirror>(grade===3?.015:grade===2?.025:.05)||time<lastMirror){
         lastMirror=time;
         reflected.copy(camera,false);reflected.position.y=2*level-camera.position.y;
         forward.set(0,0,-1).applyQuaternion(camera.quaternion);forward.y*=-1;

@@ -32,7 +32,7 @@ export function shadows(renderer,people,shared,actors){
   }
   let rt;
   return {update(dim,crowd){
-    if(dim||shared.night.value){shared.peopleShadow.value=null;rt?.dispose();rt=null;return}
+    if(dim||shared.night.value>=.995){shared.peopleShadow.value=null;rt?.dispose();rt=null;return}
     if(!rt)rt=new T.WebGLRenderTarget(2048,1664,{depthBuffer:false,format:T.RedFormat});
     const before=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
     for(const [src,proxy] of pairs)proxy.count=(proxy.material===mat&&!crowd)||!src.visible?0:src.count;
@@ -101,6 +101,6 @@ export function atmosphere(scene,shared){
   const dust=[];let seed=317;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   for(let i=0;i<2250;i++)dust.push(rand()*56,rand()*11,rand()*30);
   const mote=points(dust,true);
-  return {group,update(t,h,low){time.value=t;height.value=h;mote.visible=!low&&!shared.night.value;},
+  return {group,update(t,h,low){time.value=t;height.value=h;mote.visible=!low&&shared.night.value<.995;},
     dispose(){group.removeFromParent();for(const m of group.children){m.geometry.dispose();m.material.dispose()}}};
 }

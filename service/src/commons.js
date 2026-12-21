@@ -61,7 +61,8 @@ document.addEventListener('focusin', event => {
 function markOrbit(){cameraFollow=false;frontView=false;const front=$('front-view');if(front){front.setAttribute('aria-pressed','false');front.innerHTML='☺ <span>내 정면 보기</span>';}}
 function updateFloorControls(){
  for(const b of document.querySelectorAll('[data-floor]')){b.setAttribute('aria-pressed',String(b.dataset.floor===self.floor));b.disabled=moveBusy||travelling()||!world;}
- $('world-label').textContent=floorLabel(self.floor)+' · '+({noon:'한낮',golden:'노을',night:'야간'}[world?.graphics?.period]||'노을')+' · '+(world?.graphics?.low?'경량':'고화질');
+ const graphics=world?.graphics;
+ if(graphics)$('world-label').textContent=floorLabel(self.floor)+' · '+graphics.periodLabel+' · '+gradeNames[graphics.grade];
 }
 function view(on){overview=on;document.body.dataset.overview=String(on);world?.setOverview(on);$('view-toggle').innerHTML=on?'♙ <span>산책 시점</span>':'▧ <span>공간 조망</span>';clearInput();}
 function start(){if(!world||!adventure)return;entered=true;document.body.dataset.entered='true';view(false);$('scene').focus({preventScroll:true});}
@@ -218,7 +219,7 @@ async function boot(){
  try{
   const responses=await Promise.all(['/data/commons/hall.json','/data/commons/architecture.json','/data/commons/custom.json'].map(url=>fetch(url,{cache:'no-cache'})));if(responses.some(r=>!r.ok))throw Error('공간 자료를 불러오지 못했어요.');[hall,architecture,custom]=await Promise.all(responses.map(r=>r.json()));if(architecture.hallVersion!==hall.version||custom.hallVersion!==hall.version)throw Error('공간 자료의 버전이 다릅니다. 새로 열어 주세요.');indexes=makeIndexes(hall,architecture,custom);$('revision').textContent=hall.revision;
   const spawn=hall.floors['2F'].spawn;self.x=spawn[0];self.y=spawn[1];self.z=spawn[2];collectPlaces();connections=directedConnections(hall);gameSpots=gamePlaces(hall,custom,indexes);
-  world=await createCommonsWorld({host:$('scene'),hall,architecture,custom,indexes,onFacility:showFacility,onPosition:requestPosition,onError:toast,onStats:s=>{updateFloorControls();$('stats').textContent=`${s.renders} 렌더/초 · 화면 루프 ${s.fps}Hz\n${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} 삼각형\n텍스처 ${s.textures} · 도형 ${s.geometries}\n${floorLabel(self.floor)} · ${self.moving?'이동':'정지'} · (${self.x.toFixed(1)}, ${self.z.toFixed(1)})m\n정지 중에는 필요할 때만 렌더링`;}});
+  world=await createCommonsWorld({host:$('scene'),hall,architecture,custom,indexes,onFacility:showFacility,onPosition:requestPosition,onError:toast,onStats:s=>{syncGraphics();$('stats').textContent=`${s.renders} 렌더/초 · 화면 루프 ${s.fps}Hz\n${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} 삼각형\n텍스처 ${s.textures} · 도형 ${s.geometries}\n${floorLabel(self.floor)} · ${self.moving?'이동':'정지'} · (${self.x.toFixed(1)}, ${self.z.toFixed(1)})m\n정지 중에는 필요할 때만 렌더링`;}});
   world.setFloor(self.floor);world.setOverview(false);syncGraphics();presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
   roomState({connected:false});
   previous=performance.now();
@@ -245,7 +246,12 @@ for(const control of document.querySelectorAll('[data-destination-mode]'))contro
 $('facility-move').addEventListener('click',async()=>{const facility=selected,target=facility&&nodeForFacility(facility),asset=facility&&custom.assets.find(a=>a.id===facility.assetId),focus=facility?.reference?.focus,size=asset?.size||[focus?.surfaceWidth,0,focus?.surfaceHeight],mode=destinationPreference.mode;if(!target)return;$('facility-info').hidden=true;await moveNode(target.id,{mode,face:asset?.position||facility.point,faceSize:size,label:facility.name,message:facility.name+(mode==='teleport'?' · 순간이동으로 도착했어요.':' · 걸어서 도착했어요.')});});
 $('ride-connection').addEventListener('click',rideConnection);
 $('view-toggle').addEventListener('click',()=>{if(!moveBusy&&!travelling())view(!overview);});
-const displayNames={noon:'한낮',golden:'노을',night:'야간'};
+const gradeNames=['경량','표준','고화질','최고 화질'];
+const qualityNotes={
+ auto:'움직임이 부드러우면 화질을 높이고, 화면이 끊기면 해상도와 반사를 조절합니다.',
+ full:'기기 해상도에 맞춰 반사와 그림자를 가장 선명하게 표시합니다. 화면이 끊기면 자동을 선택하세요.',
+ eco:'바닥 반사와 움직이는 그림자를 줄이고 초당 약 30회까지 화면을 그립니다.'
+};
 function setFirst(on){
  if(on){frontView=false;$('front-view').setAttribute('aria-pressed','false');$('front-view').innerHTML='☺ <span>내 정면 보기</span>'}
  self.pitch=on?0:-.35;
@@ -273,7 +279,10 @@ $('tids-view').onclick=async()=>{
 };
 function syncGraphics(){
  const v=world.graphics;
- $('period-label').textContent=displayNames[v.period]+' · '+(v.low?'경량':'고화질');
+ $('station-now').textContent=v.seoulTime+' · '+v.autoLabel;
+ $('period-label').textContent=(v.period==='auto'?v.seoulTime+' ':'')+v.periodLabel+' · '+gradeNames[v.grade];
+ $('render-state').textContent=gradeNames[v.grade]+' · '+v.width+' × '+v.height;
+ $('quality-note').textContent=qualityNotes[v.quality];
  for(const b of document.querySelectorAll('[data-period]'))b.setAttribute('aria-pressed',String(b.dataset.period===v.period));
  for(const b of document.querySelectorAll('[data-quality]'))b.setAttribute('aria-pressed',String(b.dataset.quality===v.quality));
  updateFloorControls();

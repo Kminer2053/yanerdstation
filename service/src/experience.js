@@ -1,7 +1,8 @@
 import {createFloorViewControl} from '../app/seoul-floor-view.js';
 import './experience.css';
 import './experience-expanded.css';
-import {esc,int,group,sum,routeInstructions,skyForHour} from './experience-core.js';
+import {esc,int,group,sum,routeInstructions} from './experience-core.js';
+import {createMapLighting} from './map-lighting.js';
 import {analyticsHTML,updateBreakEven,bars} from './experience-analytics.js';
 import {createCameraComparison,cameraPipSize} from './camera-comparison.js';
 import {bindPeopleToggle} from './people-toggle.js';
@@ -51,6 +52,13 @@ $('.map-column').insertAdjacentHTML('afterbegin','<div class="experience-toolbar
 $('.map-stage').insertAdjacentHTML('beforeend','<section id="cameraPanel" class="camera-panel" hidden><div class="camera-title">실제 카메라 <button id="cameraClose" aria-label="카메라 끄기">×</button></div><video id="cameraVideo" autoplay muted playsinline></video><p id="cameraStatus">카메라는 직접 켜야 합니다. 영상은 저장하지 않습니다.</p></section><button id="walkCta" class="walk-cta" hidden>▶ 1인칭 따라걷기</button><div id="walkControls" hidden><button id="playWalk">일시정지</button><label>진행<input id="walkProgress" type="range" min="0" max="1" step=".001" value="0"></label><select id="walkSpeed" aria-label="보행 속도"><option value=".8">천천히</option><option value="1.2">천천히 걷기</option><option value="2.4" selected>기본 · 빠른 걷기</option><option value="3.6">빠른 미리보기</option></select><span id="walkState"></span><button id="walkCamera">카메라 비교</button><button id="exitWalk">조망으로</button></div><div id="touchControls" hidden><span>화면 끌어 둘러보기 · 버튼으로 걷기</span><div><button data-key="ArrowLeft" aria-label="왼쪽 보기">↶</button><button data-key="KeyW" aria-label="앞으로">↑</button><button data-key="ArrowRight" aria-label="오른쪽 보기">↷</button></div><div><button data-key="KeyA" aria-label="왼쪽 이동">←</button><button data-key="KeyS" aria-label="뒤로">↓</button><button data-key="KeyD" aria-label="오른쪽 이동">→</button></div><div id="rideChoices"></div></div>');
 $('#detail').insertAdjacentHTML('beforebegin','<section class="timebar" aria-label="데이터 날짜와 시간"><label>기준일<input id="date" type="date" min="2026-07-01" max="2026-07-31" value="'+date+'"></label><button id="timePlay" aria-label="시간대 자동 재생">▶</button><label class="hour-input"><span id="hourLabel">12:00 — 13:00</span><input id="hour" type="range" min="0" max="23" value="12"></label><strong id="hourCount">—</strong><button id="methodButton">자료·추정 기준</button></section>');
 $('#detail').insertAdjacentHTML('afterend','<section id="analytics" hidden></section>');
+const lighting = createMapLighting({
+  before: $('#methodButton'),
+  data: () => ({date, hour: clockT, analysis: role !== 'visitor'}),
+  apply: sun => post({action:'lighting',hour:sun.hour,lightHour:sun.lightHour,environment:$('#environment').value}),
+  pause: () => setPlaying(false)
+});
+lighting.refresh();
 $('.timebar').insertAdjacentHTML('beforeend','<button id="detailToggle" type="button" aria-expanded="true" aria-controls="detail">안내 접기</button>');
 function setDetailCollapsed(collapsed){
   $('#detail').classList.toggle('detail-collapsed',collapsed);
@@ -173,9 +181,9 @@ function sendFlow(fit=false){
   post({action:'flow',render:showFlow&&!(role==='manager'&&audiences.tab!=='overview')&&!(role==='business'&&audiences.storeFocused),fit:fit&&role==='visitor',edgeMax:network.max_edge_passages,routes:network.routes,values,max,edges:network.edges,edgeValues:shownValues,...(lineValues?{lineValues,keepFloors:true,clearLines:!showFlow}:{}),...(role==='business'&&audiences.storeFocused?{clearLines:true}:{}),style:$('#flowStyle').value,endpointGeo:epGeo,hour});
   if(showFlow)$('.map-footnote').textContent='7월 공통 척도 · 청록(적음) → 주황(많음) · 시간당 추정 통과량 · 다층 반투명';
 }
-async function updateTime(){
+async function updateTime(refreshLighting=true){
+  if(refreshLighting)lighting.refresh();
   if(!catalog)return;const version=++requestVersion;clockLabel();$('#hourCount').innerHTML=int(timeline[date].entries[hour].arrivals)+'<small>진입 후보 건/시간 · 추정</small>';
-  post({action:'lighting',hour,environment:$('#environment').value});
   try{if(!cache.has(date))cache.set(date,await load('/data/experience/flows/'+date+'.json'));if(version!==requestVersion)return;edgeValues=cache.get(date)[hour];sendFlow();if(role!=='visitor'){const response=await load('/api/demo/sales?date='+date);if(version!==requestVersion)return;sales=maskSales(response,usage,catalog.dates);}renderAnalytics();detail();}catch(error){sales=null;renderAnalytics();notify(error.message)}
 }
 async function methods(){
@@ -199,10 +207,11 @@ $('#findRoute').onclick=findRoute;
 $('#routeSummary').onclick=e=>{const b=e.target.closest('[data-instruction]');if(!b||!route)return;const instruction=routeInstructions(route)[+b.dataset.instruction];post({action:'focus',point:instruction.point,floor:instruction.floor||instruction.from})};
 // Continuous time: the slider and ▶ move in minutes; hourly data reload only when the hour changes.
 $('#hour').step='0.05';$('#hour').max='23.95';
-function clockLabel(){const m=Math.floor((clockT-Math.floor(clockT))*60);$('#hourLabel').textContent=String(hour).padStart(2,'0')+':'+String(m).padStart(2,'0')+' · '+String(hour).padStart(2,'0')+'시대 자료';}
+function clockLabel(){const m=Math.floor((clockT-hour)*60+1e-8);$('#hourLabel').textContent=String(hour).padStart(2,'0')+':'+String(m).padStart(2,'0')+' · '+String(hour).padStart(2,'0')+'시대 자료';}
 function setClock(t){
   clockT=Math.max(0,Math.min(23.99,t));$('#hour').value=clockT.toFixed(2);const h=Math.floor(clockT);
-  if(h!==hour){hour=h;updateTime();}else clockLabel();
+  lighting.followData();
+  if(h!==hour){hour=h;updateTime(false);}else clockLabel();
   audiences.tick(clockT);
 }
 $('#hour').oninput=e=>setClock(+e.target.value);
@@ -210,12 +219,13 @@ $('#date').onchange=e=>{if(!catalog.dates.includes(e.target.value)){e.target.val
 function setPlaying(on){
   if(Boolean(on)===Boolean(timeTimer))return;
   if(!on){clearInterval(timeTimer);timeTimer=null;$('#timePlay').textContent='▶';audiences.tick(clockT);return;}
+  lighting.followData();
   audiences.pauseFeed();let lastTick=performance.now();timeTimer=setInterval(()=>{const now=performance.now(),next=clockT+(now-lastTick)/1000/HOUR_SECONDS;lastTick=now;setClock(next>=23.99?0:next)},100);$('#timePlay').textContent='Ⅱ';audiences.tick(clockT);
 }
 $('#timePlay').onclick=()=>setPlaying(!timeTimer);
 bindPeopleToggle({checkbox:$('#people'),button:$('#walkPeople'),onChange:enabled=>post({action:'people',enabled})});
 $('#flowStyle').onchange=()=>{showFlow=true;setModeUI('flow');post({action:'overview'});sendFlow();audiences.refresh()};
-$('#environment').onchange=()=>updateTime();
+$('#environment').onchange=lighting.refresh;
 $('#playWalk').onclick=()=>post({action:'play'});
 $('#walkCta').onclick=()=>switchMode('walk');
 $('#exitWalk').onclick=()=>switchMode('overview');

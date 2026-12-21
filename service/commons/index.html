@@ -33,7 +33,7 @@
     <button id="view-toggle" type="button" aria-label="공간 조망과 산책 시점 전환" title="조망·산책 시점 전환">▧ <span>공간 조망</span></button>
     <button id="eye-view" type="button" aria-pressed="false">◎ <span id="eye-label">1인칭으로 보기</span></button>
     <button id="tids-view" type="button">▥ <span>열차행선안내 보기</span></button>
-    <button id="light-toggle" type="button" aria-label="시간대와 화질" aria-haspopup="dialog">☀ <span>시간대와 화질 <small id="period-label">노을</small></span></button>
+    <button id="light-toggle" type="button" aria-label="시간대와 화질" aria-haspopup="dialog">☀ <span>시간대와 화질 <small id="period-label">서울 시각 · 자동</small></span></button>
     <button id="npc-toggle" type="button" aria-pressed="true" aria-label="모의 산책자 켜기와 끄기">♙ <span>모의 산책자 켬</span></button>
     <button id="stats-toggle" type="button" aria-expanded="false" aria-label="성능 표시" title="성능 표시">◴ <span>성능 표시</span></button>
    </div>
@@ -70,11 +70,21 @@
  <dialog id="photo-dialog" class="photo-dialog"><div class="dialog-head"><span class="eyebrow">MEMORIES IN SEOUL</span><button id="photo-close" data-close-dialog="photo-dialog" aria-label="사진 촬영 닫기">×</button></div><div class="photo-heading"><div><h2 id="photo-title">서울역 인증샷</h2><p id="photo-place"></p></div><span id="photo-progress">4가지 포즈</span></div><div class="photo-workspace"><div class="photo-stage"><img id="photo-frame" alt="실제 3D 서울역에서 촬영한 여행 사진" hidden><span id="photo-countdown" hidden></span></div><div id="photo-thumbs" aria-label="촬영한 사진"></div></div><p id="photo-status" role="status"></p><label class="photo-pose-label">나의 포즈<select id="photo-pose"><option value="auto">여행 포즈 모음</option><option value="wave">반가운 인사</option><option value="cheer">두 팔 만세</option><option value="bow">정중한 인사</option><option value="idle">편안한 한 컷</option></select></label><div class="photo-actions"><button class="primary" id="photo-start">촬영 시작</button><button id="photo-retake" hidden>다시 찍기</button><button class="primary" id="photo-download" hidden>사진 저장 ↓</button><button id="photo-share" hidden>사진 공유 ↗</button></div></dialog>
  <dialog id="graphics-dialog" aria-labelledby="graphics-title">
    <div class="dialog-head"><h2 id="graphics-title">시간대와 화질</h2><button data-close-dialog="graphics-dialog" aria-label="닫기">×</button></div>
-   <h3>시간대</h3>
-   <div class="graphics-row"><button data-period="noon">한낮</button><button data-period="golden">노을</button><button data-period="night">야간</button></div>
-   <h3>화질</h3>
-   <div class="graphics-row"><button data-quality="auto">자동</button><button data-quality="full">고화질</button><button data-quality="eco">경량</button></div>
-   <p>고화질에서는 바닥에 비치는 모습과 여행객 그림자를 볼 수 있습니다. 화면이 끊기거나 기기가 뜨거워지면 경량을 선택하세요.</p>
+   <h3 id="light-title">시간대</h3>
+   <div role="group" aria-labelledby="light-title">
+     <button data-period="auto" class="station-time" aria-pressed="true">
+       <span>서울 시각에 맞추기</span><span id="station-now"></span>
+     </button>
+     <div class="graphics-row">
+       <button data-period="morning">아침</button><button data-period="noon">한낮</button>
+       <button data-period="golden">노을</button><button data-period="night">야간</button>
+     </div>
+   </div>
+   <h3 id="quality-title">화질 <span id="render-state"></span></h3>
+   <div class="graphics-row" role="group" aria-labelledby="quality-title">
+     <button data-quality="auto" aria-pressed="true">자동</button><button data-quality="full">최고 화질</button><button data-quality="eco">경량</button>
+   </div>
+   <p id="quality-note">자동으로 설정하면 기기 성능에 맞춰 부드럽게 움직이는 가장 높은 화질을 찾습니다.</p>
  </dialog>
  <dialog id="help-dialog"><div class="dialog-head"><span class="eyebrow">SLOW DOWN. LOOK AROUND.</span><button data-close-dialog="help-dialog" aria-label="닫기">×</button></div><h2>가볍게 걷는 서울역</h2><p><b>PC</b> WASD 이동 · 드래그로 카메라 회전 · 휠로 거리 조절 · V 내 정면 보기<br>Space 점프 · 1 인사 · 2 고개 인사 · 3 만세 · 4 앉기<br>등록 연결에 가까이 가서 Enter로 층간 이동</p><p><b>모바일</b> 왼쪽 조이스틱으로 이동, 오른쪽 화면을 끌어 시점을 돌립니다. 이동하면서 점프할 수 있어요. 내 정면 보기 버튼으로 앞모습을 확인하고, 시설·여권·가방과 조망 지점 선택에서 순간이동, 경로 표시, 경로 따라 걷기를 고를 수 있어요. 순간이동은 목적지의 등록된 보행 지점에 바로 도착하고, 경로 표시는 현재 위치에서 길만 보여 줍니다. 경로 따라 걷기는 캐릭터가 등록 보행로와 층간 연결을 따라 이동합니다. 층간 연결 앞에서는 이동 버튼이 나타납니다.</p><hr><p>서울역 승인 기준본 리비전 <b id="revision">337</b>을 바탕으로 서울역 2층과 3층을 재구성했습니다. 실제 기둥·지붕·벽·계단과 원본 마감을 가공하고, 승인 파사드59면과 현재화된 구조물을 반영했습니다. 가까운 면은 상세 이미지를 불러옵니다. 원본 3D Tiles는 실행 시 불러오지 않습니다.</p><p>구조를 일부 생략한 체험판으로 실제 현장의 정확한 형상이나 실시간 상황을 대신하지 않습니다. 넓은 바닥 반복면은 경량 타일 패턴입니다. 플랫폼111의 왼쪽은 촬영한 미디어아트, 오른쪽은 열차행선안내 전용 화면입니다. 두 층에서 동일한 전광판을 볼 수 있습니다. 오른쪽에는 국토교통부 TAGO의 출발 예정 시각과 방면이 표시됩니다. 날짜가 다르면 참고 시간표와 기준일을 표시하고, 화면을 불러올 수 없으면 2026년 9월 11일 촬영본을 보여 줍니다. 실제 출발, 지연, 타는 곳은 역 안내를 확인하세요.</p><p>승인 파사드 사진·시설 ID·보행 격자를 재사용합니다. 최신 제보 승인 내용은 이 기준본에 자동 반영되지 않습니다. 조망에서 보행 지점을 누르면 이동 방식을 선택할 수 있습니다. 등록된 층간 연결은 시연을 위한 것으로 현장 운행 방향·통행 가능 여부를 확인한 정보는 아닙니다. 실제 길안내와 다른 층 안내는 <a href="/seoul/?role=visitor">정밀 서울역 서비스</a>에서 확인하세요.</p><p>공유방의 다른 접속자는 <b>여행자</b>로 표시합니다. 배경에 등장하는 모의 산책자는 여행 도구에서 끌 수 있습니다. 모의 산책자는 분위기 표현이며 유동인구 통계가 아닙니다.</p><p class="fine">공유방 토큰은 이 탭의 메모리에만 보관합니다. 위치는 임시 접속 상태이며 다음 정리 요청 때 제거됩니다. 새로고침하면 다시 입장해야 합니다. 방은 공개 목록에 노출하지 않으며 링크를 아는 사람만 입장할 수 있습니다.</p><p class="fine">공간 자료: 브이월드 서울역 및 승인된 현재화 기준본. 체험 렌더링은 별도 경량 재구성입니다.</p><details><summary>플랫폼111 사진 출처</summary><p id="platform111-credit" class="fine"></p></details></dialog>
  <script type="module" src="/src/commons.js"></script>

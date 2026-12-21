@@ -1,4 +1,5 @@
 import {floorView, createFloorViewControl, hallShellRules, insideHall} from './seoul-floor-view.js';
+import {createMapLighting} from '../src/map-lighting.js';
 import { createPointReviewLayer } from './point-review-layer.js';
 import { withDeadline, firstVisibleTile } from './map-load-lifecycle.js';
 import {sendToolkitMessage} from './toolkit-messages.js';
@@ -517,6 +518,7 @@ async function initVWorldScene() {
       renderedFloors:()=>vworld.floorView?.floors||[state.floor],
       tilesReady:()=>tileset.tilesLoaded,
     });
+    vworld.lightClock?.refresh();
   }
   if(EXPERIENCE){
     document.documentElement.dataset.experience='true';
@@ -1859,6 +1861,15 @@ function stopVWorldRotation() {
 }
 
 function bindEvents() {
+  if (SHOW_TRAIN_MATES && !EXPERIENCE && !TOOLKIT && !CATALOG_FOCUS && !EMBED_MODE) {
+    vworld.lightClock = createMapLighting({
+      before:ui['floor-list'],
+      data:()=>({date:state.date,hour:state.hour}),
+      apply:sun=>{vworld.zoneLighting?.setHour(sun.lightHour);vworld.viewer?.scene.requestRender();},
+      pause:()=>{if(state.playing)togglePlayback();}
+    });
+    vworld.lightClock.refresh();
+  }
   if (SHOW_TRAIN_MATES && !EMBED_MODE && !TOOLKIT)
     updateFloorView = createFloorViewControl(ui['floor-list'], setHallPair);
   ui["station-switcher"].addEventListener("change", (event) => {
@@ -1927,10 +1938,12 @@ function bindEvents() {
 
   ui["date-select"].addEventListener("change", (event) => {
     state.date = event.target.value;
+    vworld.lightClock?.refresh();
     render();
   });
   ui["hour-range"].addEventListener("input", (event) => {
     state.hour = Number(event.target.value);
+    vworld.lightClock?.followData();
     render();
   });
   ui["timeline-play"].addEventListener("click", togglePlayback);
@@ -2366,6 +2379,7 @@ function togglePlayback() {
     state.playTimer = null;
     return;
   }
+  vworld.lightClock?.followData();
   state.playTimer = setInterval(() => {
     if (state.hour < 23) state.hour += 1;
     else {
@@ -2373,6 +2387,7 @@ function togglePlayback() {
       const index = db.dates.indexOf(state.date);
       state.date = db.dates[(index + 1) % db.dates.length];
     }
+    vworld.lightClock?.refresh();
     render();
   }, 850);
 }

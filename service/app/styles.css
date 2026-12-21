@@ -590,6 +590,13 @@ html[data-experience="true"] #place-trainmates,
 html[data-experience="true"] #rotate-trainmates-left,
 html[data-experience="true"] #rotate-trainmates-right {display:none!important}
 
+.left-panel .map-light-clock {
+  display: grid; width: 100%; grid-column: 1 / -1; place-items: center; gap: 2px;
+  margin-top: 12px; padding: 8px 10px; min-height: 40px; font-size: 12px; cursor: pointer;
+  background: #0a2131; border: 1px solid #264b60; border-radius: 9px; color: #b8d4e4;
+}
+.left-panel .map-light-clock[aria-pressed=true] { border-color: #13796e; color: #b9f5e9; background: #0c3536; }
+.left-panel .map-light-clock small { font-size: 11px; font-variant-numeric: tabular-nums; }
 .left-panel .floor-view-choice:not([hidden]) {
   display: flex; grid-column: 1 / -1; align-items: center;
   margin-top: 12px; padding: 3px; border: 1px solid #264b60; border-radius: 9px;

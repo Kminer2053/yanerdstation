@@ -275,8 +275,19 @@ body:not([data-entered="true"]) #commons > .toolbar {
 #graphics-dialog { width:min(400px, 92vw); max-height:84dvh; overflow:auto; }
 #graphics-dialog h2 { margin:0; font-size:22px; }
 #graphics-dialog h3 { margin:20px 0 8px; font-size:16px; }
-#graphics-dialog p { font-size:16px; line-height:1.6; word-break:keep-all; }
+#graphics-dialog p { font-size:14px; line-height:1.6; word-break:keep-all; color:#435e56; margin:12px 0 0; }
+#graphics-dialog h3 { display:flex; align-items:center; justify-content:space-between; }
+#graphics-dialog .station-time { display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; padding:12px; margin-bottom:6px; min-height:50px; letter-spacing:-.025em; font-weight:650; }
+#graphics-dialog #station-now, #graphics-dialog #render-state { font-size:13px; font-weight:500; font-variant-numeric:tabular-nums; }
+#graphics-dialog #render-state { color:#51645c; }
+#graphics-dialog .station-time[aria-pressed="true"] #station-now { color:#ffda85; }
 #graphics-dialog .graphics-row { display:flex; gap:6px; }
-#graphics-dialog .graphics-row button { flex:1; min-height:46px; padding:8px; font-size:15px; }
-#graphics-dialog .graphics-row button[aria-pressed="true"] { color:white; background:#213e35; border-color:#213e35; }
+#graphics-dialog .graphics-row button { flex:1; min-height:46px; padding:8px 2px; font-size:15px; white-space:nowrap; }
+#graphics-dialog button[aria-pressed="true"] { color:white; background:#213e35; border-color:#213e35; }
 #travel-tools #period-label { display:block; font-size:13px; margin-top:2px; opacity:.8; }
+
+@media(max-width:380px){
+  #graphics-dialog { padding:16px; }
+  #graphics-dialog .station-time { padding:10px 8px; font-size:14px; }
+  #graphics-dialog .graphics-row button { font-size:14px; }
+}

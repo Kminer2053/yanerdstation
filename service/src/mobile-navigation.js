@@ -22,7 +22,7 @@ export function createMobileNavigation({onExplore}={}){
   const enabled=media.matches&&body.dataset.role==='visitor';
   if(enabled&&!mounted){
    mounted=true;body.classList.add('mobile-journey');workspace.prepend(destination);finder.prepend(title);
-   move($('.departure-first'),destination);move($('.route-picker'),destination);destination.append(explore);move($('#detail'),finder);$('#facilityList').before($('#detail'));
+   move($('.departure-first'),destination);move($('.route-picker'),destination);destination.append(explore);move($('.map-light-clock'),destination);move($('#detail'),finder);$('#facilityList').before($('#detail'));
    finder.classList.add('mobile-screen');map.classList.add('mobile-screen');
    nav.innerHTML=['목적지 선택','시설 목록','지도 안내'].map((t,i)=>'<button type="button" data-screen="'+i+'" aria-controls="'+['mobileDestination','mobileFacilities','mobileMap'][i]+'">'+(i+1)+'. '+t+'</button>').join('');
    finder.id='mobileFacilities';map.id='mobileMap';

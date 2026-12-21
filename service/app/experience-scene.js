@@ -1,4 +1,6 @@
-import {makePath,samplePath,skyForHour,trafficStyle,coordinateDistance} from '../src/experience-core.js';
+import {makePath,samplePath,trafficStyle,coordinateDistance} from '../src/experience-core.js';
+import {stationSun} from '../src/seoul-clock.js';
+import {createMapLighting} from '../src/map-lighting.js';
 import {immersiveEnvironment} from './immersive-environment.js';
 import {createCrowdLayer} from './crowd-layer.js';
 import {createFacilityMarkers} from './facility-markers.js';
@@ -15,7 +17,7 @@ export function createExperienceScene(C,viewer,hooks){
   const keys=new Set(),touchKeys=new Set();
   const clearKeys=()=>{keys.clear();touchKeys.clear();};
   const hasKey=k=>keys.has(k)||touchKeys.has(k);
-  let route=null,path=null,distance=0,playing=false,mode='overview',speed=2.4,last=performance.now(),time=0,hour=12,environment='auto',flowRoutes=[],flowValues=[],flowMax=1,free=null,graph=null,heading=0,pitch=-.07,disposed=false,drawnFlows=[],flowStyle='arrows';
+  let route=null,path=null,distance=0,playing=false,mode='overview',speed=2.4,last=performance.now(),time=0,flowRoutes=[],flowValues=[],flowMax=1,free=null,graph=null,heading=0,pitch=-.07,disposed=false,drawnFlows=[],flowStyle='arrows';
   let bob=true,graphPromise=null,departure=null,visibleFloors=null,walkIndex=null,birdFloor='2F',birdHeight=36,markerClock=1e9,lookDrag=null;
   const MOVE_KEYS=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight','Equal','Minus','NumpadAdd','NumpadSubtract','PageUp','PageDown']);
   const post=data=>{if(window.parent!==window)window.parent.postMessage({type:'station-one:experience-state',...data},location.origin)};
@@ -139,7 +141,11 @@ export function createExperienceScene(C,viewer,hooks){
     }
     viewer.scene.requestRender();
   }
-  function light(){environmentLayer.set(hour,environment);}
+  // The parent owns the clock for an embedded scene. A directly opened scene
+  // has no parent messages, but should follow the same Seoul light throughout.
+  const standaloneLight = window.parent===window ? createMapLighting({
+    data:()=>({}),apply:sun=>environmentLayer.set(sun.lightHour,'auto')
+  }) : null;
   function line(points,color,width=4){const walkMode=mode==='walk'||mode==='explore';return overlay.entities.add({polyline:{positions:points.map(p=>cart(p,walkMode?.08:.3)),width:walkMode?Math.max(2,width-1):width,material:C.Color.fromCssColorString(color).withAlpha(walkMode?.65:1),arcType:C.ArcType.NONE,...(mode==='overview'?{depthFailMaterial:C.Color.fromCssColorString(color).withAlpha(.75)}:{})}})}
   function marker(point,label,color='#087f78'){const depth=mode==='overview'?Infinity:0;overlay.entities.add({position:cart(point,mode==='overview'?.45:.15),point:{pixelSize:mode==='overview'?11:8,color:C.Color.fromCssColorString(color),outlineColor:C.Color.WHITE,outlineWidth:2,disableDepthTestDistance:depth},label:{text:label,font:'bold 13px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.fromCssColorString('#102a38').withAlpha(.92),pixelOffset:new C.Cartesian2(0,-24),disableDepthTestDistance:depth}})}
   function drawRoute(fit=true){
@@ -339,7 +345,10 @@ export function createExperienceScene(C,viewer,hooks){
     else if(d.action==='speed')speed=[.8,1.2,2.4,3.6].includes(Number(d.value))?Number(d.value):2.4;
     else if(d.action==='bob')bob=Boolean(d.enabled);
     else if(d.action==='teleport'){await loadGraph();const p=valid(d.point)?d.point:floorExplorePoint(graph,d.floor);if(p)await startExplore({floor:d.floor,point:p,perspective:d.perspective});else post({error:'이 층에 보행 가능한 지점이 없습니다.'});}
-    else if(d.action==='lighting'){hour=Math.max(0,Math.min(23,Number(d.hour)||0));environment=['auto','indoor','outdoor'].includes(d.environment)?d.environment:'auto';light();}
+    else if(d.action==='lighting'){
+      const h=Number(d.lightHour??d.hour);
+      if(Number.isFinite(h))environmentLayer.set(Math.max(0,Math.min(23.999,h)),d.environment);
+    }
     else if(d.action==='flow')showFlow(d);
     else if(d.action==='people')crowd.setEnabled(d.enabled);
     else if(d.action==='key'){if(MOVE_KEYS.has(d.key)){if(d.down)keys.add(d.key);else keys.delete(d.key);}}
@@ -377,6 +386,8 @@ export function createExperienceScene(C,viewer,hooks){
   const lookMove=e=>{if(!lookDrag)return;const dx=e.clientX-lookDrag.x,dy=e.clientY-lookDrag.y;if(!lookDrag.moved&&Math.hypot(dx,dy)<4)return;lookDrag.moved=true;canvas.style.cursor='grabbing';heading=lookDrag.h-dx*.005;pitch=Math.max(-.8,Math.min(.7,lookDrag.p+dy*.004));if(mode==='explore'){setCamera();viewer.scene.requestRender();}};
   const lookUp=()=>{if(!lookDrag)return;lookDrag=null;canvas.style.cursor=mode==='explore'?'grab':'';};
   canvas.addEventListener('pointerdown',lookDown);window.addEventListener('pointermove',lookMove);window.addEventListener('pointerup',lookUp);window.addEventListener('pointercancel',lookUp);
-  window.addEventListener('message',receive);light();requestAnimationFrame(animate);post({ready:true,mode});
-  return {destroy(){disposed=true;avatar.destroy();environmentLayer.destroy();crowd.destroy();markers.destroy();managerOverlay.destroy();zoneLayer.destroy();picker.destroy();canvas.removeEventListener('pointerdown',lookDown);window.removeEventListener('pointermove',lookMove);window.removeEventListener('pointerup',lookUp);window.removeEventListener('pointercancel',lookUp);clearKeys();window.removeEventListener('message',receive);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);viewer.dataSources.remove(overlay,true);viewer.dataSources.remove(analysis,true);}};
+  if(standaloneLight)standaloneLight.refresh();
+  else environmentLayer.set(stationSun().lightHour,'auto');
+  window.addEventListener('message',receive);requestAnimationFrame(animate);post({ready:true,mode});
+  return {destroy(){disposed=true;standaloneLight?.destroy();avatar.destroy();environmentLayer.destroy();crowd.destroy();markers.destroy();managerOverlay.destroy();zoneLayer.destroy();picker.destroy();canvas.removeEventListener('pointerdown',lookDown);window.removeEventListener('pointermove',lookMove);window.removeEventListener('pointerup',lookUp);window.removeEventListener('pointercancel',lookUp);clearKeys();window.removeEventListener('message',receive);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);viewer.dataSources.remove(overlay,true);viewer.dataSources.remove(analysis,true);}};
 }
