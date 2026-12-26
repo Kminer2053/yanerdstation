@@ -1,3 +1,7 @@
+import {createConcourse} from './commons-concourse.js';
+import {createWindowLight} from './commons-window-light.js';
+import {optics} from './commons-optics.js';
+import {lightTravelers} from './commons-traveler-light.js';
 import {atmosphere,shadows} from './station-atmosphere.js';
 import * as T from 'three';
 import { surfaceVS,surfaceFS,granite,occluders,daylight } from './station-materials.js';
@@ -7,28 +11,6 @@ const fullscreen=/*glsl*/`
 varying vec2 tex;
 void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}
 `;
-const finish=/*glsl*/`
-varying vec2 tex;
-uniform sampler2D source;
-uniform float gain;
-uniform float night;
-uniform bool low;
-void main(){
-  vec3 col=texture2D(source,tex).rgb;
-  vec3 soft=textureLod(source,tex,3.6).rgb;
-  vec3 wide=textureLod(source,tex,5.8).rgb;
-  vec3 flare=max(soft-.78,vec3(0.))*.115+max(wide-.56,vec3(0.))*.11;
-  vec2 v=(tex-.5)*2.;
-  float d=dot(v,v);
-  col=(col+flare)*gain*(1.02-.145*d);
-  col=col*(2.51*col+.03)/(col*(2.43*col+.59)+.14);
-  float lum=dot(col,vec3(.2126,.7152,.0722));
-  col=mix(vec3(lum),col,1.065);
-  col+=vec3(.004,.008,.014)*(1.-lum);
-  gl_FragColor=vec4(col,1.);
-  #include <colorspace_fragment>
-  gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5)*.009;
-}`;
 const uniform=value=>({value});
 export function createLight(ctx, initialLow=false){
   const {scene,camera,renderer,shells,shops,pavement,roof,floor,ambient,sun,customWorld,hall,indexes,screens,signs}=ctx;
@@ -41,14 +23,17 @@ export function createLight(ctx, initialLow=false){
   const dir=new T.Vector3(.9,1,.57);
   const ribbon=screens.meshes.find(m=>m.userData.surfaceId==='media-ribbon');
   const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const shared={screenLight:uniform(ribbon.material.map),level:uniform(0),inMirror:uniform(false),peopleShadow:uniform(null),night:uniform(0),sunset:uniform(1),sunVector:uniform(dir),occlusion:uniform(null),stone:uniform(granite()),mirror:uniform(null),polished:uniform(false),reflectionMatrix:uniform(matrix)};
+  const shared={lightField:uniform(null),shadowCenter:uniform(new T.Vector2()),screenLight:uniform(ribbon.material.map),level:uniform(0),inMirror:uniform(false),peopleShadow:uniform(null),night:uniform(0),sunset:uniform(1),sunVector:uniform(dir),occlusion:uniform(null),stone:uniform(granite()),mirror:uniform(null),polished:uniform(false),reflectionMatrix:uniform(matrix)};
   const finalScene=new T.Scene(),quadCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
-  const finalMat=new T.ShaderMaterial({uniforms:{source:uniform(null),gain:uniform(1),night:shared.night,low:uniform(initialLow)},vertexShader:fullscreen,fragmentShader:finish,depthTest:false,depthWrite:false});
+  const finalMat=new T.ShaderMaterial({uniforms:{source:uniform(null),gain:uniform(1),night:shared.night,grade:uniform(0),focus:uniform(0),pixel:uniform(new T.Vector2()),lens:uniform(new T.Vector2()),clipPlanes:uniform(new T.Vector2()),depthMap:uniform(null)},vertexShader:fullscreen,fragmentShader:optics,depthTest:false,depthWrite:false});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),finalMat);
   quad.frustumCulled=false;finalScene.add(quad);
   let mainRT=null,mirrorRT=null,lastMask='',isOn=false,dim=initialLow,lastMirror=-10;
   const people=createTravelers({scene,hall,indexes,index:indexes['2F'],low:dim});
   const actors=scene.children.filter(o=>o.isInstancedMesh&&/^avatar:(head|coat|hips|skirt|legs|shoes|arms|case|bag|backpack|hair)$/.test(o.name));
+  const glass=createWindowLight(renderer,shared);
+  const concourse=createConcourse(scene,{hall,shells,customWorld,screens,signs,shared});
+  const lead=lightTravelers(scene,shared);
   const cast=shadows(renderer,people,shared,actors),effects=atmosphere(scene,shared);
   effects.group.visible=people.group.visible=false;
   const size=new T.Vector2();
@@ -110,15 +95,16 @@ export function createLight(ctx, initialLow=false){
   }
   function recycle(){
     mainRT?.dispose();mirrorRT?.dispose();mainRT=mirrorRT=null;
-    shared.mirror.value=finalMat.uniforms.source.value=null;
+    shared.mirror.value=finalMat.uniforms.source.value=finalMat.uniforms.depthMap.value=null;
   }
   const noonSun=new T.Color(0xfff0d6),warmSun=new T.Color(0xffc387),nightSun=new T.Color(0xffc99d);
   const daylightSky=new T.Color(0xd9ebff),nightSky=new T.Color(0x9ac2ff);
-  function draw(time,{classic=false,low=false,lighting,grade,self,floorId='2F',crowd=true,photo=false}={}){
+  function draw(time,{classic=false,low=false,lighting,grade,self,floorId='2F',crowd=true,photo=false,portrait=false}={}){
     const level=hall.floors[floorId].height;
     if(level!==shared.level.value||photo)lastMirror=-10;
     shared.level.value=level;
-    effects.group.visible=!classic;
+    concourse.group.visible=lead.mesh.visible=effects.group.visible=!classic;
+    if(!classic)lead.update(level);
     if(classic){
       reset();
       // Keep the overhead map legible at night, without re-enabling mirrors.
@@ -134,6 +120,8 @@ export function createLight(ctx, initialLow=false){
     const {dx,dz,warmth:sunset,darkness:night,gain}=lighting;
     if(shared.night.value!==night||shared.sunset.value!==sunset)lastMirror=-10;
     dir.set(dx,1,dz);
+    glass.update(!dim&&night<.995);
+    concourse.update(time,grade);
     const key=[dx,dz,dim,level].join('/');
     if(lastMask!==key){
       shared.occlusion.value?.dispose();shared.occlusion.value=occluders(maskSources,dim,dir,level);lastMask=key;
@@ -153,20 +141,27 @@ export function createLight(ctx, initialLow=false){
     people.group.visible=crowd&&!photo;
     if(people.group.visible)people.update(time,camera,dim,night,self);
     renderer.getDrawingBufferSize(size);
-    cast.update(dim,people.group.visible);
+    // Texel snap keeps shadows from shimmering when the player turns.
+    shared.shadowCenter.value.set(Math.round(camera.position.x),Math.round(camera.position.z));
+    cast.update(dim,people.group.visible,grade);
     effects.update(time,size.y,dim||reduced);
     const w=size.x,h=size.y;
     // Keep the MSAA allocation bounded on large / high-DPI displays.
-    const samples=dim||grade===1?0:Math.min(grade===3&&w*h<=2400000?4:2,renderer.capabilities.maxSamples);
-    if(mainRT&&mainRT.samples!==samples){mainRT.dispose();mainRT=null}
-    if(!mainRT){mainRT=target(w,h);mainRT.samples=samples}
+    const samples=dim||grade===1||w*h>4_000_000?0:Math.min(w*h<=1_750_000?4:2,renderer.capabilities.maxSamples);
+    const withDepth=grade>=2&&hdr;
+    if(mainRT&&(mainRT.samples!==samples||!!mainRT.depthTexture!==withDepth)){mainRT.dispose();mainRT=null}
+    if(!mainRT){
+      mainRT=target(w,h);
+      mainRT.samples=samples;
+      if(withDepth)mainRT.depthTexture=new T.DepthTexture(w,h,T.UnsignedIntType);
+    }
     mainRT.setSize(w,h);
-    const scale=Math.min(1,[0,512,768,1024][grade]/Math.max(w,h));
+    const scale=Math.min(1,[0,512,768,1152][grade]/Math.max(w,h));
     if(!dim){
       if(!mirrorRT)mirrorRT=target(1,1);
       if(mirrorRT.width!==Math.ceil(w*scale)||mirrorRT.height!==Math.ceil(h*scale))lastMirror=-10;
       mirrorRT.setSize(Math.ceil(w*scale),Math.ceil(h*scale));
-      if(time-lastMirror>(grade===3?.015:grade===2?.025:.05)||time<lastMirror){
+      if(time-lastMirror>(grade===3?.015:grade===2?.031:.05)||time<lastMirror){
         lastMirror=time;
         reflected.copy(camera,false);reflected.position.y=2*level-camera.position.y;
         forward.set(0,0,-1).applyQuaternion(camera.quaternion);forward.y*=-1;
@@ -182,11 +177,19 @@ export function createLight(ctx, initialLow=false){
       }
     }
     shared.mirror.value=mirrorRT?.texture||null;shared.polished.value=!dim;
-    finalMat.uniforms.gain.value=gain;
+    const post=finalMat.uniforms;
+    post.gain.value=gain;
+    post.pixel.value.set(1/w,1/h);
+    post.clipPlanes.value.set(camera.near,1-camera.near/camera.far);
+    const tan=Math.tan(camera.fov*Math.PI/360);
+    post.lens.value.set(camera.aspect*tan,tan);
+    post.grade.value=withDepth?grade:0;
+    post.depthMap.value=mainRT.depthTexture;
+    post.focus.value=portrait?Math.hypot(camera.position.x-self.x,camera.position.z-self.z):0;
     renderer.setRenderTarget(mainRT);renderer.render(scene,camera);
     finalMat.uniforms.source.value=mainRT.texture;
     renderer.setRenderTarget(null);renderer.render(finalScene,quadCam);
     if(photo)lastMirror=-10;
   }
-  return {draw,reset,dispose(){reset();cast.dispose();effects.dispose();people.dispose();recycle();shared.stone.value.dispose();shared.occlusion.value?.dispose();quad.geometry.dispose();finalMat.dispose();}};
+  return {draw,reset,dispose(){reset();glass.dispose();concourse.dispose();lead.dispose();cast.dispose();effects.dispose();people.dispose();recycle();shared.stone.value.dispose();shared.occlusion.value?.dispose();quad.geometry.dispose();finalMat.dispose();}};
 }

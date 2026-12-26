@@ -8,18 +8,19 @@ export function sourceDetailRegions(page,sourceGroups,metadata){
 export function detailRegionDistance(position,regions,floor,inTransit=false){
  let best=Infinity;for(const [key,boxes]of regions){if(!inTransit&&key!==floor)continue;for(let i=0;i<boxes.length;i+=6){const dx=Math.max(boxes[i]-position.x,0,position.x-boxes[i+3]),dy=Math.max(boxes[i+1]-position.y,0,position.y-boxes[i+4]),dz=Math.max(boxes[i+2]-position.z,0,position.z-boxes[i+5]),d=dx*dx+dy*dy+dz*dz;if(d<best)best=d;}}return Math.sqrt(best);
 }
-export function selectDetailEntries(candidates,{position,floor,inTransit=false,mobile=false,cached=new Set(),focus=null}){
+export function selectDetailEntries(candidates,{position,floor,inTransit=false,mobile=false,cached=new Set(),focus=null,grade=1}){
  const chosen = [];
  for (const type of ['facade','source']) {
   const source = type === 'source';
-  const cap = mobile ? 3 : source ? 6 : 5;
-  const range = source ? 28 : 24;
+  const cap = (mobile ? 3 : source ? 6 : 5) + (grade>=3 ? (source?5:2) : grade===2?1:0);
+  const range = (source ? 28 : 24) + (grade>=3 ? 9:0);
   let ranked = candidates.filter(entry => entry.type === type && (inTransit || entry.floors.includes(floor)))
    .map(entry => {
     const [minX,minZ,maxX,maxZ] = entry.bounds;
     const distance = source ? detailRegionDistance(position,entry.regions,floor,inTransit) : Math.hypot(
      Math.max(minX-position.x,0,position.x-maxX),Math.max(minZ-position.z,0,position.z-maxZ));
-    const focused = source && focus && detailRegionDistance(focus,entry.regions,floor,inTransit) < .35;
+    const focused = focus && (source ? detailRegionDistance(focus,entry.regions,floor,inTransit) < .35 :
+      focus.x>=minX-.35 && focus.x<=maxX+.35 && focus.z>=minZ-.35 && focus.z<=maxZ+.35);
     return {entry,distance,score:distance+(entry.penalty||0)-(cached.has(entry.id)?.8:0)-(focused?100:0)};
    }).filter(item => item.distance < range).sort((a,b) => a.score-b.score).map(item => item.entry);
   if (source) {

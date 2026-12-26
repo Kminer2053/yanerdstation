@@ -1,3 +1,4 @@
+import {createWalkCamera} from './commons-walk-camera.js';
 import {createCommonsQuality} from './commons-render-quality.js';
 import {travelLighting} from './commons-environment.js';
 import {createEntryPortrait} from './commons-welcome.js';
@@ -33,7 +34,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  let currentFloor='2F',index=indexes[currentFloor];
  const mobile=matchMedia('(max-width:760px), (pointer:coarse)').matches;
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
- const quality=createCommonsQuality({mobile,cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,
+ const quality=createCommonsQuality({mobile,hdr:renderer.extensions.has('EXT_color_buffer_float'),cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,
    maxTextureSize:Math.min(renderer.capabilities.maxTextureSize,renderer.getContext().getParameter(renderer.getContext().MAX_RENDERBUFFER_SIZE))});
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;host.append(renderer.domElement);
  const scene=new T.Scene();scene.background=new T.Color('#dce7e4');scene.fog=new T.Fog('#dce7e4',140,500);
@@ -61,12 +62,26 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const shops=[];for(const floor of Object.keys(hall.floors)){const positions=[],uv=[],triangles=[],pickIds=[];for(const f of hall.facades.filter(f=>f.floor===floor)){const offset=positions.length/3;positions.push(...f.positions);uv.push(...f.uv);triangles.push(...f.indices.map(i=>i+offset));for(let i=0;i<f.indices.length/3;i++)pickIds.push(f.facilityId);}const mesh=new T.Mesh(geometry(positions,uv,triangles),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));mesh.renderOrder=2;mesh.userData={floor,pickIds};scene.add(mesh);shops.push(mesh);}
  const actors=createAvatarBatch(scene,{onChange:()=>dirty=true}),ray=new T.Raycaster(),pointer=new T.Vector2();
  let lastTick=null,entry=null,entryDraw=-10;
- const routeDisplay=createRouteDisplay(scene);let overview=true,overviewZoom=1,dirty=true,distance=5.3,disposed=false,lastStats=0,renderCount=0,frames=0,lastActorState='',snapCamera=false;
- const projected=new T.Vector3(),detailRayEnd=new T.Vector3(),detailRayHit=new T.Vector3();let detailFocus=null,detailFocusAt=-10;
+ const routeDisplay=createRouteDisplay(scene);let overview=true,overviewZoom=1,dirty=true,distance=3.72,disposed=false,lastStats=0,renderCount=0,frames=0,lastActorState='',snapCamera=false;
+ const obscured=new Set();
+ function inView(p){
+   if(p.floor&&p.floor!==currentFloor)return false;
+   if(p.self||overview)return true;
+   // Keep the guide at the actual mission point, but never draw a head
+   // through the lens. Different enter/exit radii avoid blinking at turns.
+   const distance=Math.hypot(p.x-camera.position.x,p.z-camera.position.z);
+   const near=p.npc?(options.first?1.02:2.15):.94;
+   if(distance<near+(obscured.has(p.id)?.25:0)){
+     obscured.add(p.id);return false;
+   }
+   obscured.delete(p.id);return true;
+ }
+ const sight=new T.Vector3(),projected=new T.Vector3(),detailRayEnd=new T.Vector3(),detailRayHit=new T.Vector3();let detailFocus=null,detailFocusAt=-10;
  const customWorld=await createCustomWorld({scene,custom,onChange:()=>dirty=true});
  const details=createDetailStreaming({scene,renderer,hall:{...hall,facades:[...hall.facades,...custom.photos]},architecture,shells,mobile,onChange:()=>dirty=true});
  const screens=await createCommonsScreens(scene,hall,()=>dirty=true);
  const signs=await createTicketSigns(scene);
+ let scenery=false;
  const options={quality:'auto',period:'auto',crowd:true,first:false};
  const skyDay=new T.Color(0xffffff),skyNight=new T.Color(0x152747);
  let lighting,minute=-1;
@@ -92,11 +107,16 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  renderer.info.autoReset=false;
  function draw(time,self,photo=false){
    renderer.info.reset();
-   style.draw(time,{classic:overview,lighting,grade:quality.level,low:quality.low,floorId:currentFloor,crowd:options.crowd,self,photo});
+   const guides=scenery?scene.children.filter(o=>o.visible&&(o.name==='walking-route'||o.name.startsWith('commons-connection-'))):[];
+   for(const guide of guides)guide.visible=false;
+   try{
+     style.draw(time,{classic:overview,lighting,grade:quality.level,low:quality.low,floorId:currentFloor,crowd:options.crowd,self,photo,portrait:!!entry&&!photo});
+   }finally{for(const guide of guides)guide.visible=true}
    lastDraw=time;
  }
  const markers=createConnectionMarkers(scene,hall);
- const cameraCollision=createCameraCollision([...shells,roof,...shops,...customWorld.meshes]);
+ const walkCamera=createWalkCamera();
+ const cameraCollision=createCameraCollision([...shells,roof,...shops,...customWorld.meshes],{maxDistance:25});
  actors.setProductTexture('/assets/commons/guunran-sai-package.png','/assets/commons/guunran-sai-can.png').catch(()=>{});
  const ceilingAt=(x,z,min)=>{let height=Infinity;for(const [a,b,c] of hall.ceilings){if(Math.min(a[1],b[1],c[1])<min)continue;const det=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);if(Math.abs(det)<1e-8)continue;const u=((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/det,v=((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/det;if(u>=0&&v>=0&&u+v<=1)height=Math.min(height,u*a[1]+v*b[1]+(1-u-v)*c[1]);}return height;};
  const applyVisibility=()=>{signs.setVisibility(currentFloor,overview);roof.visible=!overview&&currentFloor==='2F';floor.visible=!overview||currentFloor==='2F';pavement.visible=false;pointCloud.visible=overview;for(const mesh of shells)mesh.visible=!overview||mesh.userData.floor===currentFloor&&mesh.userData.kind!=='roof';for(const mesh of shops)mesh.visible=!overview||mesh.userData.floor===currentFloor;customWorld.setVisibility(currentFloor,overview);markers.setFloor(currentFloor,overview);screens.setVisibility?.(currentFloor,overview);routeDisplay.setFloor(currentFloor,overview);pointCloud.geometry.dispose();pointCloud.geometry=new T.BufferGeometry().setFromPoints(index.nodes.filter(i=>{const p=hall.walk.points[i];return validPoint(index,p[0],p[2]);}).map(i=>{const p=hall.walk.points[i];return new T.Vector3(p[0],p[1]+.06,p[2]);}));dirty=true;};
@@ -108,6 +128,10 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    const canvas=renderer.domElement;
    if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)||renderer.getPixelRatio()!==ratio){
      renderer.setDrawingBufferSize(w,h,ratio);
+   }
+   const aniso=Math.min([2,4,8,8][quality.level],renderer.capabilities.getMaxAnisotropy());
+   for(const t of [texture,architectureTexture,...screens.meshes.map(m=>m.material.uniforms?.imageMap?.value||m.material.map)]){
+     if(t&&t.anisotropy!==aniso){t.anisotropy=aniso;t.needsUpdate=true}
    }
    quality.reset();
    camera.aspect=w/h;camera.fov=w<h?(options.first?Math.min(99,Math.max(72,Math.atan(.52/camera.aspect)*360/Math.PI)):72):58;camera.updateProjectionMatrix();dirty=true;};const observer=new ResizeObserver(resize);observer.observe(host);resize();
@@ -123,9 +147,10 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
   captureFrame(options={}){if(disposed)throw Error('닫힌 공간에서는 사진을 찍을 수 없어요.');const previous=overview;let restoreGuides=()=>{};try{if(previous){overview=false;applyVisibility();}restoreGuides=hidePhotoGuides(scene);return captureCommonsFrame({renderer,scene,camera,actors,...lastTick,...options,renderFrame:()=>draw(lastTick.time,lastTick.self,true),clip:(...args)=>cameraCollision.clip(...args)});}finally{quality.reset();restoreGuides();overview=previous;if(previous)applyVisibility();dirty=true;}},
   setFloor(floor){if(!indexes[floor])return;currentFloor=floor;index=indexes[floor];applyVisibility();snapCamera=true;},
   setOverview(on){if(on)style.reset();overview=on;applyVisibility();if(!on)snapCamera=true;},
+  setScenery(on){scenery=on;dirty=true;},
   setDistance(change){if(overview)overviewZoom=clamp(overviewZoom+change*.1,.4,1.8);else distance=clamp(distance+change,2.5,8);dirty=true;},
   frameFacility(size){if(Array.isArray(size)&&size.every(Number.isFinite)){distance=clamp(Math.max(size[0],size[2]*1.5)*.75,5.3,8);snapCamera=true;dirty=true;}},
-  get graphics(){return {...options,low:quality.low,grade:quality.level,
+  get graphics(){return {...options,low:quality.low,grade:quality.level,boost:quality.boost,
     width:renderer.domElement.width,height:renderer.domElement.height,
     periodLabel:lighting.label,seoulTime:lighting.clock.time,autoLabel:lighting.clock.label};},
   setGraphics(patch){
@@ -160,7 +185,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
     draw(time,portrait);dirty=false;
     return;
    }
-   if(entry){quality.reset();entry.dispose();entry=null;snapCamera=true;dirty=true}
+   if(entry){walkCamera.enter(time);quality.reset();entry.dispose();entry=null;snapCamera=true;dirty=true}
    if(overview){const f=hall.floors[currentFloor],e=f.extent,w=e[2]-e[0],d=e[3]-e[1],cx=(e[0]+e[2])/2,cz=(e[1]+e[3])/2,halfFov=Math.min(camera.fov*Math.PI/360,Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),range=Math.hypot(w,d)/2/Math.sin(halfFov)*1.04*overviewZoom;desired.set(.25,.95,.48).normalize().multiplyScalar(range).add(new T.Vector3(cx,f.height,cz));look.set(cx,f.height,cz);}
    else if(options.first&&!self.inTransit){
     const yaw=self.cameraYaw??self.yaw,eye=(self.y||0)+Math.min(1.68,Math.max(1.12,actors.height(self)*.95))+(self.jump||0);
@@ -173,17 +198,23 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    }else{
     let d=distance;const yaw=Number.isFinite(self.cameraYaw)?self.cameraYaw:self.yaw;
     for(let r=.6;r<=distance;r+=.3){const x=self.x-Math.sin(yaw)*r,z=self.z+Math.cos(yaw)*r;if(!validPoint(index,x,z)){d=Math.max(.6,r-.25);break;}}
-    desired.set(self.x-Math.sin(yaw)*d,(self.y||0)+1.5+d*.17+self.pitch*2.5,self.z+Math.cos(yaw)*d);look.set(self.x,(self.y||0)+1.35-self.pitch*.8+(self.jump||0)*.25,self.z);
-    desired.y=clamp(desired.y,(self.y||0)+1.2,ceilingAt(desired.x,desired.z,(self.y||0)+1.85)-.22);
-    cameraCollision.clip(look,desired,desired);
+    unsettled=walkCamera.place({camera,desired,look,self,time,dt,distance:d,clip:cameraCollision.clip,ceilingAt,snap:snapCamera});
    }
-   if(snapCamera){camera.position.copy(desired);snapCamera=false;}
-   const gap=camera.position.distanceToSquared(desired);unsettled=gap>.00003;camera.position.lerp(desired,Math.min(1,dt*9));if(!overview&&!self.inTransit&&!options.first)cameraCollision.clip(look,camera.position,camera.position);camera.lookAt(look);
+   if(overview||self.inTransit||options.first){
+    if(snapCamera)camera.position.copy(desired);
+    unsettled=camera.position.distanceToSquared(desired)>.00003;
+    camera.position.lerp(desired,Math.min(1,dt*9));
+   }
+   snapCamera=false;camera.lookAt(look);
    const state=people.map(p=>[p.id,p.floor,p.x.toFixed(3),(p.y||0).toFixed(3),p.z.toFixed(3),p.yaw.toFixed(3),p.pose,p.color,p.character,p.heldItem,p.npcRole,(p.jump||0).toFixed(3)].join(',')).join('|');if(state!==lastActorState){dirty=true;lastActorState=state;}
-   const closeCamera=!overview&&Math.hypot(camera.position.x-self.x,camera.position.z-self.z)<1.1;actors.update(people.filter(p=>(!p.floor||p.floor===currentFloor)&&(!p.self||!overview&&!closeCamera)).sort((a,b)=>Number(!!b.self||b.npcRole==='staff')-Number(!!a.self||a.npcRole==='staff')),time);
+   const closeCamera=!overview&&Math.hypot(camera.position.x-self.x,camera.position.z-self.z)<1.1;
+   for(const id of obscured)if(!people.some(p=>p.id===id))obscured.delete(id);
+   const cast=people.filter(p=>inView(p)&&(!p.self||!overview&&!closeCamera));
+   const priority=p=>p.self?2:p.npcRole==='staff'?1:0;
+   actors.update(cast.sort((a,b)=>priority(b)-priority(a)),time,{camera,grade:quality.level});
    frames++;
    if(!overview&&time-detailFocusAt>=.6){detailFocusAt=time;detailRayEnd.copy(look).sub(camera.position).normalize().multiplyScalar(16).add(camera.position);detailFocus=cameraCollision.clip(camera.position,detailRayEnd,detailRayHit)?{x:detailRayHit.x,y:detailRayHit.y,z:detailRayHit.z}:null;}
-   details.update(camera.position,time,overview,currentFloor,self.inTransit,detailFocus);markers.update(camera);
+   details.update(camera.position,time,overview,currentFloor,self.inTransit,detailFocus,quality.level);markers.update(camera);routeDisplay.update(time);
    const showingDialog=!!document.querySelector('dialog[open]');
    const animate=!overview&&options.crowd&&!showingDialog;
    // Auto measures only continuous play. A deliberate frame cap is reserved
@@ -196,7 +227,18 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    if(time-lastStats>1){const elapsed=time-lastStats;
     onStats?.({fps:Math.round(frames/elapsed),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,renders:Math.round(renderCount/elapsed),detailTextures:details.count(),mobile});lastStats=time;frames=renderCount=0;}
   },
-  labels(people){return people.map(p=>{projected.set(p.x,(p.y||0)+actors.height(p)+.16+(p.jump||0),p.z).project(camera);return {id:p.id,x:(projected.x*.5+.5)*host.clientWidth,y:(-projected.y*.5+.5)*host.clientHeight,visible:(!p.floor||p.floor===currentFloor)&&projected.z>-1&&projected.z<1&&Math.abs(projected.x)<1&&Math.abs(projected.y)<1&&Math.hypot(p.x-camera.position.x,p.z-camera.position.z)<23,npc:p.npc,self:p.self};});},
+  labels(people){
+   if(scenery)return [];
+   return people.map(p=>{
+    sight.set(p.x,(p.y||0)+actors.height(p)+.16+(p.jump||0),p.z);
+    projected.copy(sight).project(camera);
+    const visible=!p.self&&!obscured.has(p.id)&&(!p.floor||p.floor===currentFloor)
+      &&projected.z>-1&&projected.z<1&&Math.abs(projected.x)<1&&Math.abs(projected.y)<1
+      &&Math.hypot(p.x-camera.position.x,p.z-camera.position.z)<23
+      &&(overview||!cameraCollision.clip(camera.position,sight,detailRayHit));
+    return {id:p.id,x:(projected.x*.5+.5)*host.clientWidth,y:(-projected.y*.5+.5)*host.clientHeight,visible,npc:p.npc,self:p.self};
+   });
+  },
   invalidate(){dirty=true;},
   dispose(){disposed=true;document.removeEventListener('visibilitychange',resume);entry?.dispose();observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();},
  };

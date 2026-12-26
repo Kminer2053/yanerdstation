@@ -1,9 +1,10 @@
 import * as T from 'three';
+import {profile,faceSculpt,crown,sweptLock,iris,smile,fieldJacket,sleeve} from './commons-avatar-sculpt.js';
 import {avatarStyle} from './commons-avatar-styles.js';
 
 export const AVATAR_CAPACITY=32;
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-const PI=Math.PI, Y=V(0,1,0), X=V(1,0,0);
+const PI=Math.PI,Y=V(0,1,0);
 const both=[-1,1], straight=[0,0,0];
 const brass='#dfb977', metal='#9babb2', rubber='#252c35', ivory='#faf6e8';
 function contactTexture(){
@@ -15,26 +16,6 @@ function contactTexture(){
   const texture=new T.DataTexture(bytes,edge,edge);texture.needsUpdate=true;return texture;
 }
 
-// Smooth cross-sections: y, half width, half depth, optional centre in z.
-// All dimensions in a traveller's local coordinates. The front faces -Z.
-function profile(rows,sides=16,power=1){
-  const pos=[],idx=[];
-  const bend=t=>Math.sign(t)*Math.pow(Math.abs(t),power);
-  for(const [i,[y,x,z,centre=0]] of rows.entries())for(let j=0;j<sides;j++){
-    const a=j*2*PI/sides;
-    pos.push(x*bend(Math.sin(a)),y,centre+z*bend(Math.cos(a)));
-    if(i){
-      const k=(i-1)*sides+j,l=(i-1)*sides+(j+1)%sides;
-      idx.push(k,l,k+sides,l,l+sides,k+sides);
-    }
-  }
-  const top=(rows.length-1)*sides;
-  for(let j=1;j<sides-1;j++)idx.push(0,j+1,j,top,top+j,top+j+1);
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  geometry.setIndex(idx);geometry.computeVertexNormals();
-  return geometry;
-}
 function softCase(){
   return profile([[-.5,.379,.335],[-.481,.464,.449],[-.431,.5,.5],[.431,.5,.5],[.481,.464,.449],[.5,.379,.335]],16,.39);
 }
@@ -45,33 +26,37 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
   const parts=new Map(), textures=new Set(), color=new T.Color(), shade=new T.Color();
   const pos=V(),size=V(),direction=V(),matrix=new T.Matrix4(),euler=new T.Euler();
   const worldRot=new T.Quaternion(),local=new T.Quaternion();
-  const yawQ=new T.Quaternion(),leanQ=new T.Quaternion(),upperQ=new T.Quaternion(),jointQ=new T.Quaternion();
+  const nodQ=new T.Quaternion(),turnQ=new T.Quaternion(),jointPos=V(),yawQ=new T.Quaternion(),leanQ=new T.Quaternion(),upperQ=new T.Quaternion(),jointQ=new T.Quaternion();
   const material=(roughness=.78,metalness=0)=>new T.MeshStandardMaterial({roughness,metalness});
   const sphere=(n=10,h=7)=>new T.SphereGeometry(1,n,h);
   const tile=()=>new T.BoxGeometry(1,1,1);
-  const pill=()=>new T.CapsuleGeometry(1,1,3,9);
   const add=(name,g,max=1,m=material())=>{
+    if(g.hasAttribute('color'))m.vertexColors=true;
     const mesh=new T.InstancedMesh(g,m,AVATAR_CAPACITY*max);
     mesh.name='avatar:'+name;mesh.count=0;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled=false;scene.add(mesh);parts.set(name,mesh);return mesh;
   };
-  add('coat',profile([[-.31,.199,.143],[-.30,.237,.169],[-.25,.237,.170],[-.07,.214,.155],
-    [.10,.224,.167],[.225,.247,.164],[.271,.23,.147],[.308,.15,.118],[.32,.1,.087]],16,.79));
-  add('hips',profile([[-.5,.434,.391],[-.411,.498,.477],[.184,.49,.5],[.5,.411,.419]],16,.7));
-  add('skirt',profile([[-.19,.284,.209],[-.173,.288,.218],[.074,.211,.158],[.19,.181,.132]]));
-  add('head',profile([[-.22,.034,.04,-.026],[-.206,.087,.096,-.025],[-.157,.146,.143,-.019],
-    [-.086,.184,.170,-.011],[.010,.197,.186],[.105,.184,.176],[.171,.146,.145],[.218,.07,.069]],20,.94));
-  add('hair',new T.SphereGeometry(1,22,11,0,2*PI,0,PI*.386));
-  add('hair-volume',sphere(14,10),16);
-  add('face',sphere(),18);
-  add('eyes',sphere(),4,new T.MeshBasicMaterial());
-  add('smile',new T.TorusGeometry(.036,.006,5,14,PI),1,new T.MeshBasicMaterial());
-  add('glasses',new T.TorusGeometry(.058,.006,5,20),2,material(.37,.30));
-  add('arms',pill(),4);add('legs',pill(),4);add('shoes',profile([[-.50,.448,.477],[-.36,.505,.50],[.025,.493,.471],
-    [.247,.412,.406,.053],[.482,.363,.294,.152]],16,.69),2);add('hands',sphere(),4);
-  add('trim',tile(),52);add('piping',new T.CylinderGeometry(1,1,1,10),24);
-  add('stitch',tile(),8,material(.48,.19));add('soft',softCase(),44);
-  add('button',sphere(8,5),24,material(.46,.28));
+  add('coat',fieldJacket(),1,material(.92));
+  add('hips',profile([[-.5,.434,.391],[-.411,.498,.477],[.184,.49,.5],[.5,.411,.419]],12,.7));
+  add('skirt',profile([[-.19,.284,.209,0,.68],[-.173,.288,.218,0,1.13],[.074,.211,.158,0,.79],[.19,.181,.132,0,.59]]));
+  add('head',faceSculpt(),1,material(.68));
+  add('hair',crown(),1,material(.53));
+  add('hair-volume',sphere(12,8),10,material(.58));
+  add('waves',sweptLock(),30,material(.55));
+  add('face',sphere(10,7),18);
+  add('eyes',iris(),2,new T.MeshBasicMaterial());
+  add('glints',sphere(7,5),6,new T.MeshBasicMaterial({toneMapped:false}));
+  add('smile',smile(),1,new T.MeshBasicMaterial());
+  add('glasses',new T.TorusGeometry(.065,.005,6,28),2,material(.25,.32));
+  add('arms',sleeve(),4);
+  add('legs',profile([[-1.5,.17,.17,0,.62],[-1.36,.8,.79,0,.72],[-1.21,.89,.93,0,.95],
+    [-1.11,.88,.9,0,.75],[-1.02,.96,.92,0,1.04],[-.13,1.02,1.01],[.88,1.13,1.13],[1.26,1.01,1.02,0,.85],[1.5,.42,.42,0,.56]],10),4);
+  add('shoes',profile([[-.50,.448,.477],[-.36,.505,.50],[.025,.493,.471],
+    [.247,.412,.406,.053],[.482,.363,.294,.152]],14,.69),2);
+  add('hands',sphere(),12);
+  add('trim',tile(),64);add('piping',new T.CylinderGeometry(1,1,1,10),24);
+  add('stitch',tile(),16,material(.48,.19));add('soft',softCase(),54);
+  add('button',sphere(8,5),32,material(.46,.28));
   add('band',new T.TorusGeometry(1,.12,6,24),10);
   add('backpack',softCase());add('bag',softCase());
   add('case',softCase(),1,material(.45,.13));
@@ -79,7 +64,7 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
   add('cap',profile([[-.05,.208,.205],[-.026,.218,.214],[.040,.205,.196],[.095,.141,.132],[.12,.072,.068]],20));
   add('badge',sphere(),2,material(.34,.62));
   const shadowMap=contactTexture();textures.add(shadowMap);
-  add('shadow',new T.PlaneGeometry(1,1),2,new T.MeshBasicMaterial({map:shadowMap,transparent:true,opacity:.85,depthWrite:false,side:T.DoubleSide}));
+  add('shadow',new T.PlaneGeometry(1,1),4,new T.MeshBasicMaterial({map:shadowMap,transparent:true,opacity:.85,depthWrite:false,side:T.DoubleSide}));
   add('block-body',softCase(),1,material(.36));add('block-wheels',new T.CylinderGeometry(1,1,1,12),4);
   add('can',new T.CylinderGeometry(.064,.064,.25,20),1,material(.39,.26));
   const labelMaterial=()=>new T.MeshBasicMaterial({color:'#ffffff',side:T.DoubleSide});
@@ -87,7 +72,26 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
   add('eggs',sphere(12,9),2);add('package',softCase(),1,new T.MeshStandardMaterial({color:'#d9eee7',transparent:true,opacity:.24,roughness:.18,depthWrite:false}));
   const packageLabel=add('package-label',new T.PlaneGeometry(.19,.18),1,labelMaterial());
   let disposed=false,textureVersion=0;
-  let p,h,sink,lean,bob,baseY,rightHand;
+  let p,h,sink,lean,bob,baseY,rightHand,detail;
+  // Draw the same silhouette, held item and articulated gait in all rooms.
+  // Keep the full finish on the player; drop hardware and small facial parts
+  // only on distant peers. Transition bands prevent jitter on a cell boundary.
+  const levels=new Map();
+  let stamp=0;
+  function visibleDetail(actor,view){
+    const eye=view?.camera?.position;
+    if(!eye||actor.self)return 2;
+    const range=[7,10,14,18][view.grade]??18;
+    const dx=eye.x-actor.x,dy=eye.y-(actor.y||0)-1,dz=eye.z-actor.z;
+    const d2=dx*dx+dy*dy+dz*dz;
+    let record=levels.get(actor.id);
+    if(!record){record={value:2,stamp};levels.set(actor.id,record)}
+    const near=range*(record.value===2?1.08:.93);
+    const far=range*(record.value===0?2.11:2.4);
+    record.value=d2>far*far?0:d2>near*near?1:2;
+    record.stamp=stamp;
+    return record.value;
+  }
   const tone=(base,value)=>shade.set(base).multiplyScalar(value).getHex();
   function put(name,xyz,scale,tint,rotation=straight,upper=true){
     const mesh=parts.get(name),i=mesh.count++;
@@ -107,13 +111,18 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
   function rod(name,a,b,r,tint,upper=true){
     direction.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     const length=direction.length();
+    const articulated=name==='arms'||name==='legs';
+    if(articulated)direction.negate();
     jointQ.setFromUnitVectors(Y,direction.normalize());
-    const span=name==='arms'||name==='legs'?(length+r*1.7)/3:length;
+    const span=articulated?(length+r*1.7)/3:length;
     put(name,[(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5],[r,span,r],tint,jointQ,upper);
   }
   function torso(style,accent){
     const {width:w,coat,shirt,trousers,skin}=style;
-    const dark=tone(coat,.59),light=tone(coat,1.24);
+    const dark=tone(coat,.56),light=tone(coat,1.27);
+    const field=!style.staff&&!style.stoop;
+    const camera=field&&style.luggage&&!style.scarf;
+    const lapel=field?shirt:light;
     put('hips',[0,.817+sink+bob,0],[.397*w,.179,.288],trousers,straight,false);
     if(style.skirt){
       const seat=p.pose==='sit';
@@ -122,29 +131,62 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     }
     put('coat',[0,1.116,0],[w,1,.99],coat);
     put('face',[0,1.462,0],[.084,.13,.084],skin);
-    put('soft',[0,1.312,-.159],[.149*w,.231,.022],shirt);
-    // Turned lapels, slanted pockets, shoulder seams and rear yoke.
+    // A folded hood and lighter shirt give the field jackets a different
+    // silhouette from the fitted uniforms and the older travellers' lapels.
+    if(detail===0){
+      put('soft',[0,1.346,-.149],[.185*w,.145,.061],style.scarf?accent:shirt);
+      if(camera)put('soft',[0,1.127,-.232],[.237,.159,.084],rubber);
+      return;
+    }
+    put('soft',[0,1.287,-.153],[.161*w,.264,.047],shirt);
+    if(field&&!style.backpack){
+      put('face',[0,1.312,.145],[.223*w,.162,.099],dark,[.35,0,0]);
+      for(const side of both){
+        put('waves',[side*.09*w,1.306,.183],[.074,.18,.073],light,[-.21,0,-side*.7]);
+        put('waves',[side*.092*w,1.323,.197],[.024,.168,.064],shirt,[-.2,0,-side*.79]);
+      }
+    }
     for(const s of both){
-      put('soft',[s*.086*w,1.309,-.161],[.066*w,.268,.035],light,[0,-s*.2,-s*.41]);
-      put('trim',[s*.064*w,1.386,-.176],[.074,.113,.017],shirt,[0,0,-s*.44]);
-      put('trim',[s*.072*w,1.322,-.186],[.012,.232,.009],accent,[0,0,-s*.43]);
-      put('soft',[s*.134*w,.982,-.145],[.105,.095,.03],dark,[0,-s*.32,s*.097]);
-      put('trim',[s*.132*w,1.025,-.163],[.115,.024,.02],light,[0,-s*.32,s*.097]);
-      put('button',[s*.136*w,1.021,-.176],[.009,.009,.005],brass);
-      put('trim',[s*.088*w,1.251,.164],[.177*w,.013,.013],dark,[0,s*.244,-s*.116]);
-      put('trim',[s*.088*w,1.242,.164],[.17*w,.005,.015],light,[0,s*.244,-s*.116]);
-      for(const z of both)put('trim',[s*.094*w,.869,z*.157],[.186*w,.012,.014],dark,[0,s*z*.185,0]);
+      put('soft',[s*.088*w,1.288,-.164],[.097*w,.279,.044],dark,[0,-s*.21,-s*.4]);
+      put('soft',[s*.089*w,1.311,-.174],[.078*w,.267,.046],lapel,[0,-s*.21,-s*.4]);
+      if(detail===1)continue;
+      put('trim',[s*.066*w,1.31,-.197],[.013,.232,.009],accent,[0,-s*.2,-s*.4]);
+      put('soft',[s*.129*w,.983,-.148],[.121,.114,.04],dark,[0,-s*.38,s*.15]);
+      put('soft',[s*.127*w,.977,-.156],[.111,.091,.038],coat,[0,-s*.38,s*.15]);
+      put('trim',[s*.127*w,1.026,-.174],[.12,.033,.021],light,[0,-s*.38,s*.15]);
+      put('button',[s*.128*w,1.023,-.189],[.011,.011,.007],brass);
+      if(!field)put('trim',[s*.088*w,1.253,.17],[.177*w,.012,.014],light,[0,s*.244,-s*.116]);
+      if(camera){
+        rod('piping',[s*.129,1.424,-.082],[s*.098,1.356,-.211],.014,'#473a35');
+        rod('piping',[s*.098,1.367,-.211],[s*.091,1.138,-.221],.014,'#473a35');
+        put('stitch',[s*.097,1.249,-.224],[.035,.047,.012],brass);
+      }
     }
     put('soft',[0,1.401,.068],[.279*w,.072,.165],dark,[.105,0,0]);
-    put('trim',[0,1.1,.166],[.009,.493,.011],dark);
-    put('trim',[0,1.032,-.164],[.015,.364,.015],dark);
-    for(let j=0;j<4;j++)put('button',[.012,1.178-j*.093,-.18],[.013,.013,.009],style.staff?brass:accent);
-    put('soft',[-.144*w,1.269,.162],[.062,.026,.013],accent,[0,-.35,.124]);
+    put('trim',[0,1.038,.167],[.009,.342,.009],dark);
+    put('trim',[0,1.032,-.165],[.016,.364,.017],dark);
+    for(let j=camera?2:0;j<4;j++)put('button',[.012,1.178-j*.093,-.18],[.014,.014,.009],style.staff?brass:accent);
+    if(camera){
+      const cy=1.127+bob*.88;
+      put('soft',[0,cy,-.232],[.237,.159,.079],rubber);
+      put('soft',[0,cy+.048,-.234],[.24,.058,.082],ivory);
+      if(detail===1){
+        put('piping',[.018,cy-.007,-.278],[.061,.038,.061],rubber,[PI/2,0,0]);
+        return;
+      }
+      put('stitch',[.069,cy+.085,-.239],[.049,.021,.051],metal);
+      put('stitch',[-.062,cy+.053,-.277],[.067,.026,.009],rubber);
+      put('stitch',[-.066,cy+.054,-.282],[.048,.013,.009],'#b5d7cf');
+      for(const [z,r,hue] of [[-.272,.069,metal],[-.29,.061,'#29282b'],[-.308,.053,'#867769'],[-.317,.044,'#12242d']]){
+        put('piping',[.018,cy-.007,z],[r,.02,r],hue,[PI/2,0,0]);
+      }
+      put('button',[.027,cy+.013,-.329],[.012,.011,.005],'#bfdfdd');
+    }
     if(style.scarf){
       put('band',[0,1.457,.013],[.184,.184,.46],accent,[PI/2,.13,0]);
       put('band',[0,1.416,-.003],[.192,.175,.30],tone(accent,.73),[PI/2,-.114,0]);
-      put('soft',[-.092,1.259,-.195],[.096,.337,.051],accent,[-.03,0,-.23]);
-      for(const y of [1.116,1.136])put('trim',[-.125,y,-.218],[.09,.009,.01],shirt,[0,0,-.23]);
+      put('soft',[-.092,1.259,-.219],[.096,.337,.051],accent,[-.03,0,-.23]);
+      for(const y of [1.116,1.136])put('trim',[-.125,y,-.246],[.09,.009,.01],shirt,[0,0,-.23]);
     }
     if(style.staff){
       put('soft',[0,1.294,-.191],[.039,.221,.012],'#487da2');
@@ -152,71 +194,119 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     }
   }
   function portrait(style,accent,time,index){
-    const {head:k,skin,hair,hairStyle:cut}=style;
-    const dark=tone(hair,.65),shine=tone(hair,1.32);
-    const hat=style.staff?'cap':style.hat;
-    const blink=1-.95*Math.max(0,1-Math.abs((time+.29*index)%4.66-3.9)/.079);
-    const freckle=shade.set(skin).lerp(color.set('#cf685d'),.46).getHex();
-    const part=(name,x,y,z,a,b,c,tint,rotation=straight)=>put(name,[x*k,1.66+y*k,z*k],[a*k,b*k,c*k],tint,rotation);
+    const {skin,hair,hairStyle:cut}=style;
+    const k=style.head,hat=style.staff?'cap':style.hat;
+    const dark=tone(hair,.49),shine=tone(hair,1.35);
+    const joyful=p.pose==='cheer'||p.pose==='wave';
+    const phase=time+index*.61;
+    const blink=1-.93*Math.max(0,1-Math.abs(phase%4.63-3.88)/.115);
+    const tint=shade.set(skin).lerp(color.set('#d45849'),.45).getHex();
+    const nod=joyful?-.035:Math.sin(phase*2.1)*.018;
+    nodQ.setFromEuler(euler.set(nod,Math.sin(phase*1.34)*.044,
+      (p.pose==='wave'?-.102:p.pose==='cheer'?.085:0)+Math.sin(phase*1.62)*.019));
+    function part(name,x,y,z,a,b,c,tint,rot=straight){
+      jointPos.set(x,y+.14,z).applyQuaternion(nodQ);
+      turnQ.setFromEuler(euler.set(rot[0],rot[1],rot[2])).premultiply(nodQ);
+      put(name,[jointPos.x*k,1.649+(jointPos.y-.14)*k,jointPos.z*k],[a*k,b*k,c*k],tint,turnQ);
+    }
     part('head',0,0,0,1,1,1,skin);
     for(const s of both){
-      part('face',s*.19,-.015,0,.036,.052,.034,skin);
-      part('face',s*.201,-.014,-.021,.02,.034,.018,freckle);
-      part('face',s*.072,.023,-.174,.042,.046*blink,.018,ivory,[0,-s*.27,0]);
-      part('eyes',s*.071,.022,-.189,.027,.036*blink,.013,'#342927');
-      part('eyes',s*.071-.008,.038*blink,-.201,.009,.01*blink,.005,'#fffdf4');
-      part('face',s*.071,.092,-.163,.041,.009,.009,dark,[0,-s*.29,s*.1]);
-      part('face',s*.109,-.049,-.163,.032,.013,.009,freckle,[0,-s*.35,0]);
+      if(detail===0){
+        part('face',s*.081,.007,-.179,.032,.044,.015,'#3b2c2b',[0,-s*.28,0]);
+        continue;
+      }
+      part('face',s*.218,-.019,.006,.038,.048,.029,skin);
+      part('face',s*.229,-.019,-.011,.019,.032,.021,tint);
+      const eyeX=s*.083,eyeY=.008;
+      part('eyes',eyeX,eyeY,-.183,.042,.052*blink,.024,'#ffffff',[0,-s*.28,0]);
+      part('glints',eyeX+.005,eyeY+.017*blink,-.21,.011,.012*blink,.004,'#fffef5');
+      part('glints',eyeX-.014,eyeY-.015*blink,-.21,.004,.004*blink,.003,'#ffdea7');
+      // Raised, softly arched brows. Silver-haired travellers keep a warm edge.
+      const brow=shade.set(dark).lerp(color.set('#452d25'),.38).getHex();
+      part('waves',s*.087,.077+(joyful?.009:0),-.178,.008,.037,.008,brow,[0,-s*.31,-1.47]);
       if(style.glasses){
-        part('glasses',s*.071,.024,-.213,.99,.886,1,'#423d38');
-        part('trim',s*.155,.026,-.105,.012,.011,.227,'#56463e',[0,s*.244,0]);
+        part('glasses',s*.081,.007,-.223,1,.92,1,'#523b2f',[0,-s*.16,0]);
+        part('trim',s*.191,.021,-.11,.011,.012,.221,'#60412d',[0,s*.378,0]);
+        part('button',s*.145,.022,-.217,.008,.009,.006,brass);
       }
     }
-    part('face',0,-.023,-.185,.024,.031,.031,tone(skin,.95));
-    part('smile',0,-.096,-.185,1,.57,1,'#803d39',[0,0,PI]);
-    if(style.glasses)part('trim',0,.031,-.213,.034,.009,.011,'#56463e');
-    if(style.moustache)for(const s of both)part('hair-volume',s*.032,-.071,-.184,.045,.018,.018,hair,[0,0,-s*.17]);
+    if(detail===0){
+      if(cut==='balding')part('hair-volume',0,-.016,.155,.201,.145,.064,hair);
+      else part('hair',0,0,0,1,1,1,hair);
+      if(cut==='bob')part('hair-volume',0,-.016,.104,.239,.225,.149,hair);
+      if(cut==='bun')part('hair-volume',0,.18,.226,.118,.117,.117,hair);
+      if(cut==='pigtails')for(const s of both)part('hair-volume',s*.272,-.047,.066,.084,.139,.091,hair);
+      if(hat==='beanie')part('hair-volume',0,.145,0,.265,.186,.258,accent);
+      if(hat==='cap')part('cap',0,.188,0,1.2,1.24,1.2,style.staff?'#233a59':accent);
+      return;
+    }
+    part('face',0,-.035,-.195,.023,.019,.023,tone(skin,.89));
+    part('smile',0,-.085,-.199,joyful?1.17:1,joyful?1.14:.83,1,'#ffffff',[-.31,0,0]);
+    if(style.glasses)part('trim',0,.017,-.235,.037,.01,.011,'#614636');
+    if(style.moustache)for(const s of both)part('waves',s*.034,-.074,-.202,.018,.045,.017,hair,[0,-s*.21,-s*1.79]);
     if(cut!=='balding'){
-      part('hair',0,.022,.009,.211,.224,.205,hair);
-      part('hair-volume',0,.028,.089,.199,.19,.126,hair);
-      // Locks follow the nape; the same hair colour is shaded per tuft.
-      if(cut==='crop'||cut==='swept')for(const s of both){
-        part('hair-volume',s*.091,.023,.114,.089,.143,.086,dark,[.09,0,s*.198]);
+      part('hair',0,0,0,1,1,1,hair);
+      // Crown, side part and fringe are layered on the same curved hairline.
+      const short=cut==='crop',swept=cut==='swept'||cut==='bob';
+      for(const s of both){
+        part('waves',s*.214,.077,-.054,.039,.14,.073,hair,[.053,0,s*.136]);
+        part('waves',s*.192,.098,-.107,.044,.109,.06,dark,[.071,0,s*.178]);
       }
-      for(const s of both)part('hair-volume',s*.17,.074,-.046,.044,.094,.088,hair,[.1,0,s*.12]);
-      for(let j=0;j<3;j++){
-        const swept=cut==='swept'||cut==='bob';
-        const twist=swept?.35:.14;
-        part('hair-volume',-.065+j*.063,.161+j*.006,-.109,.105-j*.011,.044,.074,j===1?shine:hair,[0,0,twist]);
+      if(hat==='none')for(let j=0;j<4;j++){
+        const twist=short?.43+j*.112:swept?.81+j*.084:.7;
+        part('waves',-.114+j*.061,.169+(j-1)*.012,-.147-(j===1||j===2?.031:0),
+          .064,short?.082:.109,.057,j===2?shine:hair,[.29,0,twist]);
+      }
+      if(hat==='none')part('waves',.145,.149,-.141,.054,.084,.049,hair,[.362,0,-.598]);
+      if(detail===2&&(short||cut==='swept'))for(let j=-2;j<=2;j++){
+        const slope=j*.331;
+        part('waves',.16*Math.sin(slope*1.51),-.022,.168*Math.cos(slope*1.49),
+          .076,.126,.036,hair,[.36,slope*1.45,-.29+slope*.19]);
       }
     }else{
-      part('hair-volume',0,.024,.143,.174,.122,.066,hair);
-      for(const s of both)part('hair-volume',s*.174,.056,.014,.045,.102,.109,hair,[0,0,s*.123]);
+      part('hair-volume',0,-.016,.155,.201,.145,.064,hair);
+      for(const s of both){
+        part('waves',s*.196,.038,.042,.047,.116,.12,hair,[.213,0,s*.17]);
+        part('waves',s*.162,.053,.13,.055,.097,.075,shine,[.13,0,s*.19]);
+      }
     }
     if(cut==='bob'){
-      part('hair-volume',0,-.03,.104,.214,.205,.14,hair);
-      for(const s of both)part('hair-volume',s*.178,-.028,.018,.052,.183,.116,hair,[.132,0,s*.1]);
+      part('hair-volume',0,-.016,.104,.238,.216,.147,hair);
+      if(detail===2)for(let j=-4;j<=4;j++){
+        const a=j*.455;
+        part('waves',.215*Math.sin(a),-.052,.215*Math.cos(a),.087,.193,.056,
+          j===-3||j===1?shine:hair,[.015,a,-.134-.035*j]);
+      }
+      for(const s of both){
+        part('waves',s*.212,-.016,-.079,.046,.183,.065,hair,[.14,0,s*.13]);
+      }
     }else if(cut==='bun'){
-      part('hair-volume',0,.155,.208,.105,.109,.099,hair);
-      part('band',0,.129,.172,.096,.096,.088,accent);
+      part('band',0,.16,.198,.103,.097,.118,accent);
+      part('hair-volume',0,.183,.219,.122,.12,.116,hair);
+      for(const s of both)part('waves',.047*s,.19,.257,.054,.106,.077,shine,[.2,0,s*.39]);
     }else if(cut==='pigtails'){
       for(const s of both){
-        part('hair-volume',s*.226,-.052,.088,.068,.133,.096,hair,[.09,0,s*.29]);
-        part('soft',s*.215,.04,.056,.103,.037,.057,accent,[0,0,s*.37]);
+        const swing=Math.sin(time*(p.moving?8:2)+s)*.109;
+        part('waves',s*.273,-.042,.061,.082,.144,.092,hair,[.21,0,s*(.46+swing)]);
+        part('waves',s*.294,-.07,.072,.055,.109,.088,shine,[.01,0,s*(.28+swing)]);
+        part('band',s*.237,.047,.056,.069,.063,.148,accent,[PI/2,s*.49,0]);
+        for(const wing of both)part('soft',s*(.242+.032*wing),.059,-.012,.068,.048,.029,accent,[0,0,wing*.44]);
+        part('button',s*.24,.059,-.022,.019,.025,.02,brass);
       }
     }
     if(hat==='cap'){
       const fabric=style.staff?'#233a59':accent;
-      part('cap',0,.203,0,1.035,1,1.06,fabric);
-      part('soft',0,.161,-.192,.368,.028,.232,tone(fabric,.72),[-.114,0,0]);
-      part('band',0,.174,0,.208,.213,.14,style.staff?brass:tone(fabric,.64),[PI/2,0,0]);
-      part('button',0,.324,0,.022,.012,.022,fabric);
-      part(style.staff?'badge':'button',0,.218,-.214,.031,.027,.009,style.staff?brass:ivory);
+      part('cap',0,.188,0,1.2,1.24,1.2,fabric);
+      part('soft',0,.148,-.2,.398,.025,.247,tone(fabric,.72),[-.114,0,0]);
+      part('band',0,.145,0,.241,.244,.124,style.staff?brass:tone(fabric,.63),[PI/2,0,0]);
+      part('button',0,.342,0,.024,.016,.024,fabric);
+      part(style.staff?'badge':'button',0,.205,-.253,.031,.027,.011,style.staff?brass:ivory);
     }else if(hat==='beanie'){
-      part('hair-volume',0,.138,0,.236,.202,.224,accent);
-      part('band',0,.122,0,.215,.21,.31,tone(accent,.76),[PI/2,0,0]);
-      for(const y of [.11,.148])part('band',0,y,0,.216,.209,.076,accent,[PI/2,0,0]);
-      part('hair-volume',0,.339,0,.055,.055,.055,tone(accent,1.11));
+      part('hair-volume',0,.145,0,.265,.186,.258,accent);
+      part('band',0,.131,0,.247,.245,.33,tone(accent,.73),[PI/2,0,0]);
+      for(const y of [.112,.153])part('band',0,y,0,.25,.245,.084,accent,[PI/2,0,0]);
+      part('hair-volume',0,.344,0,.058,.057,.058,tone(accent,1.11));
+      part('soft',-.106,.139,-.242,.064,.049,.019,ivory,[0,.39,0]);
     }
   }
   function limbs(style,accent,phase,time){
@@ -229,14 +319,19 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
       rod('legs',hip,knee,.091,trousers,false);rod('legs',knee,ankle,.078,trousers,false);
       const [x,y,z]=ankle;
       put('shoes',[x,y-.026,z-.055],[.164,.122,.285],shoes,straight,false);
-      put('soft',[x,y-.079,z-.059],[.164,.042,.282],tone(shoes,.54),straight,false);
-      put('trim',[x,y-.051,z-.057],[.166,.014,.267],ivory,straight,false);
-      for(const t of [-1,1])put('trim',[x,y+.01-t*.009,z-.105-t*.019],[.097,.008,.01],ivory,[-.39,t*.17,0],false);
-      put('soft',[x,y+.001,z+.077],[.077,.057,.012],accent,straight,false);
+      if(detail===2){
+        put('soft',[x,y-.086,z-.059],[.164,.031,.285],tone(shoes,.4),straight,false);
+        put('soft',[x,y-.065,z-.059],[.169,.029,.289],ivory,straight,false);
+        for(const t of [-1,0,1])put('trim',[x,y+.007-t*.01,z-.137-t*.02],[.091,.009,.013],ivory,[-.39,t*.18,0],false);
+        put('soft',[x,y+.003,z+.077],[.078,.064,.017],accent,straight,false);
+        put('trim',[x+s*.074,y-.027,z-.068],[.017,.029,.085],accent,[-.48,0,0],false);
+      }else if(detail===1)put('soft',[x,y-.079,z-.059],[.17,.042,.29],ivory,straight,false);
       const shoulder=[s*.232*w,1.344,0];
       let elbow=[s*.273*w,1.146,-Math.sin(a)*.163],hand=[s*.301*w,.916,-Math.sin(a)*.301];
-      if(p.pose==='cheer'){elbow=[s*.32,1.68,-.02];hand=[s*.31,1.99,-.05];}
-      else if(p.pose==='wave'&&s>0){elbow=[s*.373,1.61,-.03];hand=[.39+Math.sin(time*8)*.035,1.87,Math.sin(time*9)*.065];}
+      const salute=p.pose==='wave'&&s>0||p.pose==='cheer'&&(!p.heldItem||s>0);
+      const sway=Math.sin(time*8);
+      if(p.pose==='cheer'){elbow=[s*.344,1.635,-.02];hand=[s*.397,1.892,-.05];}
+      else if(p.pose==='wave'&&s>0){elbow=[.41,1.519,-.074];hand=[.43+sway*.066,1.771,-.133];}
       else if(p.pose==='bow'){elbow=[s*.24,1.16,-.16];hand=[s*.075,1.04,-.29];}
       else if(sitting){elbow=[s*.28,1.13,-.14];hand=[s*.18,.92,-.34];}
       if(s<0&&p.heldItem){elbow=[-.29,1.16,-.12];hand=[-.32,1.05,-.31];}
@@ -245,11 +340,31 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
       }
       if(s>0)rightHand=hand;
       const at=t=>hand.map((v,i)=>v+(elbow[i]-v)*t);
-      rod('arms',shoulder,elbow,.08,coat);rod('arms',elbow,at(.19),.067,coat);
-      rod('piping',at(.17),at(.34),.069,tone(coat,.7));
-      rod('piping',at(.13),at(.21),.063,style.staff?brass:accent);
-      put('hands',hand,[.067,.079,.062],style.skin);
-      put('hands',[hand[0]-s*.048,hand[1]+.015,hand[2]-.026],[.028,.046,.028],style.skin,[0,0,s*.33]);
+      if(detail===0){
+        rod('arms',shoulder,elbow,.081,coat);rod('arms',elbow,at(.22),.071,coat);
+        put('hands',hand,[.066,.079,.059],style.skin);
+        continue;
+      }
+      rod('arms',shoulder,elbow,.081,coat);rod('arms',elbow,at(.39),.072,coat);
+      rod('piping',at(.22),at(.4),.077,tone(coat,.57));
+      rod('piping',at(.16),at(.24),.069,style.staff?brass:accent);
+      rod('piping',at(.353),at(.395),.079,style.staff?brass:style.shirt);
+      if(salute&&detail===2){
+        // Splay the four fingers around the turning wrist. Keep the thumb
+        // oriented towards the face when waving at the entrance or photo booth.
+        const turn=p.pose==='wave'?-sway*.51:-s*.32,c=Math.cos(turn),l=Math.sin(turn);
+        const palm=(x,y,z)=>[hand[0]+x*c-y*l,hand[1]+y*c+x*l,hand[2]+z];
+        put('hands',hand,[.071,.078,.043],style.skin,[0,0,turn]);
+        put('hands',palm(-s*.067,.006,-.01),[.024,.048,.023],style.skin,[0,0,turn+s*.87]);
+        for(let i=0;i<4;i++){
+          const k=i-1.5;
+          put('hands',palm(k*.039,.075-.006*k*k,0),[.018,.057-.005*k*k,.02],
+            style.skin,[.09,0,turn-k*.14]);
+        }
+      }else{
+        put('hands',hand,[.064,.077,.062],style.skin);
+        put('hands',[hand[0]-s*.046,hand[1]+.015,hand[2]-.026],[.027,.046,.028],style.skin,[0,0,s*.33]);
+      }
     }
   }
   function travelBag(style,accent,time){
@@ -257,14 +372,18 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     const shadow=tone(bag,.51),light=tone(bag,1.34);
     if(style.backpack){
       put('backpack',[0,1.168,.202],[.377,.465,.198],bag);
+      if(detail===0)return;
       put('soft',[0,1.15,.3],[.336,.363,.049],shadow);
       put('soft',[0,1.16,.308],[.324,.355,.053],bag);
       put('soft',[0,1.059,.35],[.289,.151,.06],light);
+      if(detail===1)return;
       put('trim',[0,1.096,.381],[.239,.013,.007],shadow);
       put('stitch',[.082,1.082,.393],[.018,.039,.012],brass,[0,0,.17]);
-      put('soft',[0,1.247,.338],[.086,.056,.012],accent,[0,0,PI/4]);
+      put('face',[0,1.237,.338],[.081,.069,.02],ivory);
+      put('face',[0,1.224,.358],[.013,.008,.005],rubber);
       for(const s of both){
-        put('trim',[s*.014,1.247,.346],[.007,.03,.007],shadow);
+        put('face',[s*.056,1.285,.336],[.03,.029,.014],ivory);
+        put('face',[s*.032,1.247,.356],[.008,.011,.005],rubber);
         rod('piping',[s*.16*w,1.018,-.119],[s*.174*w,1.38,-.136],.027,bag);
         rod('piping',[s*.174*w,1.378,-.137],[s*.145*w,1.411,.176],.027,bag);
         put('stitch',[s*.16*w,1.105,-.155],[.055,.034,.009],brass);
@@ -275,6 +394,7 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
       const [hx,hy,hz]=rightHand;
       const x=hx+.059,y=hy-.203;
       put('bag',[x,y,hz],[.186,.213,.274],bag);
+      if(detail===0)return;
       put('soft',[x,y+.056,hz+.004],[.195,.081,.281],light);
       put('band',[x-.028,y+.13,hz],[.088,.079,.1],shadow,[0,PI/2,0]);
       put('stitch',[x,y+.033,hz-.141],[.037,.052,.012],brass);
@@ -285,6 +405,15 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     const loc=(x,y,z)=>[.43+x,.292+y*c-z*s,.62+y*s+z*c];
     const item=(name,x,y,z,scale,finish)=>put(name,loc(x,y,z),scale,finish,[tilt,0,0],false);
     item('case',0,0,0,[.335,.432,.241],bag);
+    if(detail<2){
+      for(const side of both){
+        rod('piping',loc(side*.069,.207,-.042),[.34+side*.069,.947,.29],.012,metal,false);
+        item('soft',0,.098,side*.126,[.103,.04,.013],brass);
+        item('case-wheels',side*.122,-.242,0,[.043,.04,.043],rubber);
+      }
+      put('soft',[.34,.947,.29],[.187,.039,.041],rubber,straight,false);
+      return;
+    }
     item('soft',0,0,0,[.34,.439,.034],shadow);
     item('soft',0,0,0,[.341,.44,.011],metal);
     for(const face of both){
@@ -310,6 +439,11 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     put('soft',[.34,.947,.29],[.187,.039,.041],rubber,straight,false);
     item('soft',0,.224,.046,[.151,.022,.043],shadow);
     item('soft',.162,.023,0,[.023,.131,.048],shadow);
+    // Circular sun and mountain luggage patch, on the outward-facing side.
+    item('button',.042,-.043,.129,[.064,.064,.009],ivory);
+    item('button',.042,-.043,.137,[.054,.054,.009],'#397d82');
+    item('button',.065,-.023,.147,[.015,.015,.003],'#ffbd47');
+    for(const side of both)put('trim',loc(.034+side*.015,-.053,.149),[.047,.012,.008],ivory,[tilt,0,-side*.84],false);
     item('trim',-.103,-.062,.13,[.047,.112,.012],ivory);
     item('trim',-.103,-.027,.14,[.05,.039,.009],accent);
     for(let i=0;i<5;i++)item('trim',-.119+i*.008,-.076,.14,[.004,.036,.006],rubber);
@@ -360,7 +494,9 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     const phase=p.moving?Math.sin(stepTime*8+index*.7)*.55:0;
     const accent=style.staff?brass:style.accent||style.bag;
     baseY=(p.y||0)+(p.jump||0);
-    yawQ.setFromAxisAngle(Y,yaw);leanQ.setFromAxisAngle(X,lean);
+    yawQ.setFromAxisAngle(Y,yaw);
+    leanQ.setFromEuler(euler.set(lean-(p.moving?.033:0),-phase*.108,
+      p.pose==='wave'?-.035:phase*.041));
     upperQ.multiplyQuaternions(yawQ,leanQ);
     torso(style,accent);portrait(style,accent,time,index);
     limbs(style,accent,phase,time);travelBag(style,accent,stepTime);gift();
@@ -369,15 +505,18 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     if(style.luggage&&p.pose!=='sit')put('shadow',[.43,.019,.62],[.563,.431,1],'#ffffff',[-PI/2,0,0],false);
   }
   return {
-    update(actors,time=0){
+    update(actors,time=0,view){
       if(disposed)return;
       for(const mesh of parts.values())mesh.count=0;
+      stamp++;
       let count=0;
       for(const actor of actors){
         if(!Number.isFinite(actor.x)||!Number.isFinite(actor.z))continue;
+        detail=visibleDetail(actor,view);
         drawPerson(actor,time,count++);
         if(count===AVATAR_CAPACITY)break;
       }
+      for(const [id,record] of levels)if(record.stamp!==stamp)levels.delete(id);
       for(const mesh of parts.values())if(mesh.count){
         for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){
           attr.clearUpdateRanges();attr.addUpdateRange(0,mesh.count*attr.itemSize);attr.needsUpdate=true;
@@ -407,7 +546,7 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
     dispose(){
       if(disposed)return;disposed=true;textureVersion++;
       for(const mesh of parts.values()){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();}
-      for(const texture of textures)texture.dispose();textures.clear();parts.clear();
+      for(const texture of textures)texture.dispose();textures.clear();parts.clear();levels.clear();
     }
   };
 }

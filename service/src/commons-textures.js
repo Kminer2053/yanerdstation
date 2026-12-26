@@ -9,7 +9,7 @@ function subset(base,indices,tile,size){
 // Distant surfaces stay in the shared atlas. Only a few nearby photographs get
 // separate detailed textures; leaving the area releases their GPU resources.
 export function createDetailStreaming({scene,renderer,hall,architecture,shells,mobile,onChange}){
- const sourceGroups=new Map(shells.map(m=>[m.name,m.geometry])),cache=new Map(),pending=new Set(),failed=new Map(),loader=new T.TextureLoader();let wanted=new Map(),last=-10,disposed=false;
+ const sourceGroups=new Map(shells.map(m=>[m.name,m.geometry])),cache=new Map(),pending=new Set(),failed=new Map(),loader=new T.TextureLoader();let precision=1,wanted=new Map(),last=-10,disposed=false;
  const candidates=[];
  for(const f of hall.facades){if(!f.detailImage||!f.detailUV)continue;const url=typeof f.detailImage==='string'?f.detailImage:f.detailImage.url;candidates.push({id:'facade:'+f.alias,type:'facade',floors:[f.floor],url,bounds:bounds(f.positions),data:f});}
  for(const p of architecture.detailPages||[])candidates.push({id:'source:'+p.id,type:'source',floors:[...new Set(p.parts.map(part=>architecture.groups.find(g=>g.name===part.group)?.floor))],url:p.url,bounds:p.bounds,regions:sourceDetailRegions(p,sourceGroups,architecture.groups),data:p,penalty:p.parts.every(p=>p.group==='floors'||p.group.endsWith(':floors'))?5:0});
@@ -23,11 +23,16 @@ export function createDetailStreaming({scene,renderer,hall,architecture,shells,m
  }
  function fill(){
   if(disposed)return;for(const [id,entry] of wanted){if(pending.size>=2)break;if(cache.has(id)||pending.has(id)||Date.now()-(failed.get(id)||0)<30_000)continue;pending.add(id);
-   loader.loadAsync(entry.url).then(texture=>{if(disposed||!wanted.has(id)){texture.dispose();return;}texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());const root=meshFor(entry,texture);cache.set(id,{root,texture});scene.add(root);onChange?.();}).catch(()=>failed.set(id,Date.now())).finally(()=>{pending.delete(id);fill();});
+   loader.loadAsync(entry.url).then(texture=>{if(disposed||!wanted.has(id)){texture.dispose();return;}texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min([2,4,8,12][precision],renderer.capabilities.getMaxAnisotropy());const root=meshFor(entry,texture);cache.set(id,{root,texture});scene.add(root);onChange?.();}).catch(()=>failed.set(id,Date.now())).finally(()=>{pending.delete(id);fill();});
   }
  }
  return {
-  update(position,time,overview,floor,inTransit=false,focus=null){if(time-last<.6)return;last=time;const chosen=overview?[]:selectDetailEntries(candidates,{position,floor,inTransit,mobile,cached:cache,focus});
+  update(position,time,overview,floor,inTransit=false,focus=null,grade=1){
+   if(time-last<.6&&precision===grade)return;
+   last=time;precision=grade;
+   const limited=navigator.connection?.saveData||navigator.deviceMemory<=4;
+   const limit=limited?Math.min(1,grade):grade;
+   const chosen=overview?[]:selectDetailEntries(candidates,{position,floor,inTransit,mobile,cached:cache,focus,grade:limit});
    wanted=new Map(chosen.map(e=>[e.id,e]));for(const [id,record] of cache)if(!wanted.has(id)){remove(record);cache.delete(id);onChange?.();}fill();
   },
   count(){return cache.size;},

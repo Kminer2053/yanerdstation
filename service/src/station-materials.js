@@ -62,6 +62,8 @@ uniform float kind;
 uniform sampler2D occlusion;
 uniform sampler2D stone;
 uniform sampler2D peopleShadow;
+uniform sampler2D lightField;
+uniform vec2 shadowCenter;
 uniform sampler2D mirror;
 uniform bool polished;
 uniform mat4 reflectionMatrix;
@@ -69,6 +71,10 @@ uniform mat4 reflectionMatrix;
 float noise(vec2 p){
   vec2 f=fract(p);f=f*f*(3.-2.*f);vec2 i=floor(p);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float glassMask(vec3 p,float mip){
+  vec2 pos=p.xz-p.y*sunVector.xz;
+  return textureLod(lightField,(pos+vec2(88.,42.))/vec2(176.,80.),mip).r;
 }
 float grain(vec2 p){return texture2D(stone,p).r;}
 float lineAA(float v,float w){
@@ -85,21 +91,29 @@ vec3 windowPane(vec3 p,vec3 ray,vec3 norm,float u){
   vec2 cloud=ray.xz/max(.085,ray.y+.16)*vec2(1.85,2.85);
   float cloudMass=smoothstep(.48,.88,.54*noise(cloud)+.3*noise(cloud*3.)+.16*noise(cloud*8.));
   float air=grain(ray.xy*1.7+ray.yz*.8);
-  vec3 sky=mix(vec3(.51,.88,1.38),vec3(1.72,1.97,2.23),1.-smoothstep(.1,.64,ray.y));
+  vec3 sky=mix(vec3(.235,.62,1.48),vec3(1.23,1.78,2.46),1.-smoothstep(.1,.64,ray.y));
   sky=mix(sky,mix(vec3(2.65,.95,.35),vec3(.16,.26,.61),smoothstep(.01,.58,ray.y)),sunset);
-  sky=mix(sky,vec3(.038,.183,.49),smoothstep(.11,.62,ray.y)*.78);
-  sky*=.55+.24*air;
+  sky=mix(sky,vec3(.014,.139,.44),smoothstep(.11,.62,ray.y)*.78);
+  sky*=.52+.17*air;
   sky=mix(sky,vec3(1.6,1.39,1.29),cloudMass);
   sky+=sunlight()*(.044/(distSun*distSun+.011)+21.*exp(-1120.*distSun*distSun));
   sky=mix(sky,mix(vec3(.052,.096,.225),vec3(.003,.012,.044),smoothstep(-.1,.64,ray.y)),night);
-  sky*=.8+.28*paneTint;
+  // The second (inside) face catches the bright truss above the glass.
+  float edge=min(abs(fract(glass.x+.5)-.5),abs(fract(glass.y+.5)-.5));
+  vec3 reflected=reflect(ray,norm);
+  float ghost=pow(abs(cos(reflected.x*14.+reflected.z*17.+p.y*.65)),32.);
+  float lintel=1.-smoothstep(.01,.19,edge);
+  sky*=(.82+.26*paneTint)*(1.-.28*lintel);
+  sky+=vec3(.077,.108,.182)*ghost*(.3+.22*night);
+  sky+=vec3(.24,.17,.105)*pow(ghost,6.)*pow(abs(cos(p.y*.73+ray.x)),41.)*night;
+  sky+=vec3(.005,.026,.038)*sin((p.y+u)*.12)*night;
   sky+=.11*pow(1.-abs(dot(norm,ray)),2.);
   vec3 steelColor=mix(vec3(.067,.084,.116),vec3(.013,.019,.03),night);
   return mix(sky,steelColor*(1.2-.8*steel),max(frame,steel));
 }
 void main(){
   vec3 p=world,ray=normalize(p-cameraPosition);
-  vec3 n=normalize(normalW);
+  vec3 n=dot(normalW,normalW)>.0001?normalize(normalW):normalize(cross(dFdx(p),dFdy(p)));
   if(dot(n,ray)>0.)n=-n;
   vec2 q=radial(p);
   float r=length(q),u=atan(q.x,q.y)*152.7;
@@ -108,14 +122,14 @@ void main(){
   float hallEdge=band(p.x,-52.,78.,8.)*band(p.z,-25.,35.,6.);
   float deck=y>=6.06?6.124:0.;
   float facing=max(0.,dot(n,normalize(sunVector)));
-  float sunlightAt=beam(p,0.)*hallEdge;
+  float sunlightAt=night>=.995?0.:beam(p,.009)*hallEdge;
   float openHall=smoothstep(124.,134.,r)*(1.-smoothstep(146.,153.,r));
   float direct=sunlightAt*(.35+.65*smoothstep(121.,133.,r));
   vec2 uvOcclusion=(p.xz+vec2(104.,112.))/vec2(224.,184.);
   vec3 shadow=texture2D(occlusion,uvOcclusion).rgb;
   float clear=1.-(shadow.r*.58+shadow.g*.31)*(1.-step(.25,abs(deck-level)));
-  vec3 cool=mix(vec3(.24,.329,.46),vec3(.14,.19,.28),sunset);
-  vec3 indirect=mix(cool,vec3(.065,.096,.178),night);
+  vec3 cool=mix(vec3(.194,.273,.374),vec3(.13,.173,.28),sunset);
+  vec3 indirect=mix(cool,vec3(.053,.089,.176),night);
   vec3 lit=indirect*(.64+.53*openHall+.22*n.y);
   vec3 amb=mix(vec3(.145,.114,.093),vec3(.156,.095,.052),night);
   // Indirect colour comes from the photographed wall, including the warm and
@@ -128,6 +142,11 @@ void main(){
   float gallery=max(1.-hallEdge,1.-smoothstep(120.,133.,r));
   float pool=.5+.5*cos(p.x*1.16)*cos(p.z*1.16);
   vec3 overhead=vec3(.31,.244,.187)*gallery*(.62+.3*pool);
+  // The soffit and actual pendant runs cast broad pools at their feet.
+  float across=cos((u-3.18)*.628),along=cos((r-132.)*.698);
+  float spots=pow(.5+.25*across+.25*along,4.)*openHall;
+  overhead+=vec3(1.,.708,.409)*(.055+.27*night)*spots;
+  overhead+=vec3(.88,.54,.32)*(.11+night*.25)*exp(-.8*abs(r-146.))*hallEdge;
   lit+=overhead;
   lit+=displayLight*led*(.36+night*.83);
   vec3 col=vec3(0.);
@@ -137,14 +156,23 @@ void main(){
     float seam=max(lineAA(stoneUV.x,.0038),lineAA(stoneUV.y,.0038));
     float tile=hash(floor(stoneUV));
     float veins=grain(p.xz*.15);
-    float value=(.155+tile*.032+sampleTile.r*.213+veins*.026);
+    float mineral=noise(p.xz*5.4);
+    float value=(.139+tile*.031+sampleTile.r*.229+veins*.027+.023*mineral);
+    float edge=max(lineAA(stoneUV.x-.006,.003),lineAA(stoneUV.y-.006,.003));
+    value+=edge*.022;
     vec3 albedo=value*vec3(.99,.97,.94)*(1.-.47*seam);
     float spec=pow(1.-abs(ray.y),3.);
     vec3 base=indirect*(.61+.52*openHall)+amb*.40;
-    vec2 po=(p.xz+vec2(104.,112.))/vec2(224.,184.);
-    float silhouettes=polished&&abs(level-deck)<.25?texture2D(peopleShadow,po).r:0.;
-    base+=sunlight()*direct*(1.-shadow.b)*(1.-.96*silhouettes)*3.85;
-    base*=1.-.24*silhouettes*(1.-night);
+    vec2 po=(p.xz-shadowCenter)/40.+.5;
+    float silhouettes=0.;
+    if(polished&&night<.995&&abs(level-deck)<.25){
+      vec2 stepUV=.72/vec2(textureSize(peopleShadow,0));
+      silhouettes=.25*(texture2D(peopleShadow,po+stepUV).r+texture2D(peopleShadow,po-stepUV).r
+        +texture2D(peopleShadow,po+vec2(stepUV.x,-stepUV.y)).r+texture2D(peopleShadow,po+vec2(-stepUV.x,stepUV.y)).r);
+      silhouettes*=1.-smoothstep(.42,.50,max(abs(po.x-.5),abs(po.y-.5)));
+    }
+    base+=sunlight()*direct*(1.-shadow.b)*(1.-.98*silhouettes)*2.28;
+    base*=1.-.39*silhouettes*(1.-night);
     base+=overhead;
     base+=displayLight*led*(.42+night*.95);
     base+=vec3(.36,.205,.096)*exp(-.34*abs(r-120.));
@@ -153,10 +181,17 @@ void main(){
       vec4 proj=reflectionMatrix*vec4(p.x,level,p.z,1.);
       vec2 screen=proj.xy/proj.w*.5+.5;
       vec2 shift=(sampleTile.gb-.5)*vec2(.005,.010)+vec2(0.,(veins-.5)*.009);
-      float lod=clamp(1.21+.58*abs(ray.y)+seam+1.8*(veins-.5),.4,4.);
+      float wear=.43*mineral+.57*tile;
+      shift+=vec2(.0015,.0042)*(wear-.5);
+      float lod=clamp(1.65+.96*abs(ray.y)+seam+1.86*wear-.63*spec,.6,4.8);
       vec3 refl=textureLod(mirror,screen+shift,lod).rgb;
-      refl+=textureLod(mirror,screen-shift,lod+1.12).rgb*.44;
-      col+=refl*(.145+.175*spec)*(.84+.42*sampleTile.r)*(1.-.84*seam)*(.5+.5*clear);
+      vec2 spread=vec2(.0007,.003)*(1.+2.2*wear);
+      refl=.48*refl+.26*textureLod(mirror,screen-shift-spread,lod+.73).rgb
+                    +.26*textureLod(mirror,screen+spread,lod+.95).rgb;
+      col+=refl*(.109+.223*spec+.061*night)*(.80+.45*sampleTile.r)*(.84+.29*wear)*(1.-.84*seam)*(.5+.5*clear);
+      vec3 bounced=reflect(ray,vec3(0.,1.,0.));
+      float glint=pow(max(0.,dot(bounced,normalize(sunVector))),42.);
+      col+=sunlight()*direct*glint*(.38+.32*wear)*(1.-silhouettes);
     }else{
       col+=displayLight*(.023+spec*.095)*(.57+night)*led;
     }
@@ -169,14 +204,17 @@ void main(){
       // Static pixels. No animation, repaint, repeat or LED-grid overlay.
       col=albedo*(1.04+.1*night)+vec3(.004,.006,.009);
     }else if(kind==5.){
-      col=albedo*(vec3(.36,.39,.44)*(1.-.6*night)+amb*.87+direct*sunlight()*1.31)*contact;
-      col+=albedo*albedo*vec3(.40,.32,.24)*(.65+.7*night);
+      col=albedo*(vec3(.42,.44,.469)*(1.-.48*night)+amb*.87+direct*sunlight()*1.31)*contact;
+      col+=albedo*albedo*vec3(.54,.445,.356)*(.69+night);
     }else if(y>20.43 && abs(n.y)>.64 && r>116. && r<155.){
       float a=atan(q.x,q.y);
       float seam=max(lineAA((a-.019)/.021,.014),lineAA(r/2.,.018));
       float strip=lineAA(r*3.7,.09);
       float slat=lineAA((a-.013)/.065,.014);
-      col=(indirect*.75+amb*.47+sunlight()*.061)*(.73-.32*seam-.17*strip-.41*slat);
+      float skylight=smoothstep(132.,154.,r);
+      col=(indirect*.53+amb*.33+sunlight()*.055)*(.84-.28*seam-.19*strip-.37*slat);
+      col*=.69+.86*skylight;
+      col+=vec3(.12,.084,.051)*night*pow(.5+.5*cos((a-.021)*95.),5.);
       col+=vec3(1.,.72,.39)*pow(max(0.,cos((a-.031)*96.)),22.)*pow(abs(cos((r-136.)*.41)),32.)*.27;
     }else if(wallSurface && hallEdge>.05 && y>9.46 && abs(n.y)<.45 &&
       (r>149.2 || (p.x>57. && r>121.))){
@@ -199,7 +237,7 @@ void main(){
       col=tile*wash*contact*shade*(1.-.41*reveal);
     }else if(kind==2. && y>17.45){
       float rim=pow(1.-abs(dot(n,ray)),2.);
-      col=mix(vec3(.029,.068,.12),vec3(.48,.52,.55),smoothstep(.034,.46,albedo.g))*(lit+amb*.42+.35*sunlight()*facing)+rim*vec3(.07,.085,.11);
+      col=mix(vec3(.014,.031,.057),vec3(.37,.425,.49),smoothstep(.034,.46,albedo.g))*(lit+amb*.42+.35*sunlight()*facing)+rim*vec3(.07,.085,.11);
     }else if(n.y<-.8&&((y>3.45&&y<6.2)||(y>8.9&&y<11.6))){
       vec2 tile=p.xz/1.35;
       float grid=max(lineAA(tile.x,.006),lineAA(tile.y,.006));
@@ -207,26 +245,30 @@ void main(){
       col=vec3(.12,.113,.108)*(1.-.32*grid)*(.7+grain(p.xz*.11)*.2);
       col+=vec3(1.,.72,.40)*(.25*exp(-bulb*3.8)+5.*(1.-smoothstep(.068,.115,bulb)));
     }else if(kind==2.){
+      // Grazing highlights and reveals on the metal and stone shell.
+      float edge=pow(1.-abs(dot(n,ray)),4.);
+      float shine=pow(max(0.,dot(reflect(ray,n),normalize(sunVector))),24.);
+      col+=edge*(indirect+displayLight*led*.56)*.145+shine*.095*sunlight()*direct;
       col+=max(albedo-.48,0.)*amb*.15;
       if(y<.16)col*=.85;
       if(y<3.48&&p.x>52.&&p.z<0.&&albedo.r>.42)col*=1.-night*.87;
     }
   }
-  float fog=1.-exp(-depth*.00187);
+  float fog=1.-exp(-max(0.,depth-5.)*.00241);
   if(kind==4.)fog=0.;
-  vec3 haze=mix(mix(vec3(.54,.67,.85),vec3(.55,.495,.452),sunset),vec3(.056,.097,.158),night);
-  float halo=pow(max(0.,dot(ray,normalize(sunVector))),11.);
+  vec3 haze=mix(mix(vec3(.45,.615,.86),vec3(.59,.45,.33),sunset),vec3(.056,.097,.158),night);
+  float halo=pow(max(0.,dot(ray,normalize(sunVector))),6.);
   col=mix(col,haze,fog)+sunlight()*halo*(.04+fog*.21);
   // Integrate scattered sunlight through the projected clerestory openings.
-  if(polished&&!inMirror&&night<.5&&hallEdge>.5&&kind!=4.&&depth>2.){
+  if(polished&&!inMirror&&night<.995&&hallEdge>.2&&kind!=4.&&depth>2.){
     float scatter=0.;
     float range=min(depth,36.);
     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-    for(int i=0;i<8;++i){
-      vec3 s=cameraPosition+ray*((float(i)+jitter)*.125*range);
-      scatter+=beam(s,.28)*smoothstep(127.,136.,length(radial(s)));
+    for(int i=0;i<14;++i){
+      vec3 s=cameraPosition+ray*((float(i)+jitter)*(range/14.));
+      scatter+=glassMask(s,1.75)*smoothstep(127.,135.,length(radial(s)));
     }
-    col+=sunlight()*scatter*range*(.00025+.00062*halo);
+    col+=sunlight()*scatter*range*(.000136+.0008*halo)*hallEdge;
   }
   gl_FragColor=vec4(col,opacity);
   #include <colorspace_fragment>

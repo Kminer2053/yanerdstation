@@ -6,11 +6,11 @@ import {daylight} from './station-materials.js';
 export function shadows(renderer,people,shared,actors){
   const scene=new T.Scene(),cam=new T.Camera();
   const mat=new T.ShaderMaterial({
-    uniforms:{sunVector:shared.sunVector,level:shared.level},
-    vertexShader:`uniform vec3 sunVector;uniform float level;attribute float crowdVisibility;
+    uniforms:{sunVector:shared.sunVector,level:shared.level,shadowCenter:shared.shadowCenter},
+    vertexShader:`uniform vec2 shadowCenter;uniform vec3 sunVector;uniform float level;attribute float crowdVisibility;
       void main(){
         vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
-        vec2 uv=(p.xz-sunVector.xz*(p.y-level)+vec2(104.,112.))/vec2(224.,184.);
+        vec2 uv=(p.xz-sunVector.xz*(p.y-level)-shadowCenter)/40.+.5;
         if(crowdVisibility<.42||abs(instanceMatrix[3].y-level)>2.75)uv=vec2(-2.);
         gl_Position=vec4(uv*2.-1.,0.,1.);
       }`,
@@ -31,9 +31,11 @@ export function shadows(renderer,people,shared,actors){
     scene.add(proxy);pairs.push([source,proxy]);
   }
   let rt;
-  return {update(dim,crowd){
+  return {update(dim,crowd,grade){
     if(dim||shared.night.value>=.995){shared.peopleShadow.value=null;rt?.dispose();rt=null;return}
-    if(!rt)rt=new T.WebGLRenderTarget(2048,1664,{depthBuffer:false,format:T.RedFormat});
+    const width=grade===3?2048:grade===2?1536:1024;
+    if(!rt)rt=new T.WebGLRenderTarget(width,width,{depthBuffer:false,format:T.RedFormat});
+    rt.setSize(width,width);
     const before=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha();
     for(const [src,proxy] of pairs)proxy.count=(proxy.material===mat&&!crowd)||!src.visible?0:src.count;
     renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,1);renderer.render(scene,cam);
@@ -84,11 +86,11 @@ export function atmosphere(scene,shared){
           vec3 p=position;
           `+(dust?`
           p+=vec3(.34*sin(p.z+time*.42),.49*cos(p.x+time*.32),.24*sin(p.y+time*.25));
-          amp=beam(p,.2)*(1.-night)*.52*(1.-smoothstep(3.,16.,distance(cameraPosition,p)));
-          `:`amp=.74;`)+`
+          amp=beam(p,.2)*(1.-night)*.72*(1.-smoothstep(3.,16.,distance(cameraPosition,p)));
+          `:`amp=.87+.47*night;`)+`
           vec4 view=modelViewMatrix*vec4(p,1.);
           gl_Position=projectionMatrix*view;
-          gl_PointSize=clamp(height*`+(dust?'.009':'2.65')+`/max(.6,-view.z),1.,`+(dust?'4.':'175.')+`);
+          gl_PointSize=clamp(height*`+(dust?'.012':'3.7')+`/max(.6,-view.z),1.,`+(dust?'4.':'175.')+`);
         }`,
       fragmentShader:`varying float amp;
         void main(){

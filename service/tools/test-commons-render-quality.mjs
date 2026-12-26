@@ -97,3 +97,47 @@ function simulation(device=phone) {
   }
 }
 console.log('PASS: adaptive commons rendering, mobile recovery, stutter, idle, capture, refresh caps, manual modes and GPU limits.');
+
+// Check the two resolution probes independently of the four feature tiers.
+{
+  const fast={cores:10,memory:8,hdr:true,maxTextureSize:16384};
+  const q=createCommonsQuality(fast);
+  let time=0;
+  const run=(fps,seconds,active=true)=>{
+    for(let f=0;f<seconds*fps;f++){
+      q.sample(time+=1/fps,active);
+      q.ratio(1440,900,1);
+    }
+  };
+  run(60,15);
+  assert.equal(q.level,3);
+  assert.equal(q.boost,2);
+  assert.equal(q.ratio(1440,900,1),1.35);
+  assert.equal(q.ratio(3840,2160,1),1,'allow a 4K panel to reach native resolution');
+  run(12,30,false);
+  assert.equal(q.boost,2,'idle time must not change the pixel budget');
+  run(37,4);
+  assert.equal(q.boost,1);
+  assert.equal(q.level,3,'shed excess pixels before trimming lighting');
+  run(60,15);
+  assert.equal(q.boost,1,'do not repeatedly retry under pressure');
+  run(60,20);
+  assert.equal(q.boost,2);
+  run(19,15);
+  assert(q.level<3);
+  assert.equal(q.boost,0);
+  q.setMode('full');
+  assert(q.ratio(8192,4320,2)**2*8192*4320<=8294401);
+  q.setMode('eco');
+  assert.equal(q.boost,0);
+  for(const options of [{...fast,memory:4},{...fast,hdr:false},{...fast,maxTextureSize:2048}]){
+    const limited=createCommonsQuality(options);
+    limited.setMode('full');
+    assert.equal(limited.boost,0);
+    assert(limited.ratio(3840,2160,2)<1);
+  }
+  const phone=createCommonsQuality({...fast,mobile:true});
+  phone.setMode('full');
+  assert(phone.ratio(1366,1024,3)**2*1366*1024<=4000001);
+}
+console.log('PASS: sustained supersampling, 4K bounds, mobile memory, recovery and fallback.');

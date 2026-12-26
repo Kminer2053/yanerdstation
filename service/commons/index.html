@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#183d35"><meta name="description" content="나만의 여행자를 골라 서울역을 탐험해요. 철도블럭과 여행 간식을 모으고, 친구들과 인증샷과 인생네컷을 남겨 보세요."><title>서울역 여행 클럽 · STATION ONE</title></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#10283b"><meta name="description" content="나만의 여행자를 골라 서울역을 탐험해요. 철도블럭과 여행 간식을 모으고, 친구들과 인증샷과 인생네컷을 남겨 보세요."><title>서울역 여행체험 · STATION ONE</title></head>
 <body>
  <main id="commons" aria-label="서울역 여행체험">
   <img class="entry-poster" src="/assets/commons/entry-light.webp" alt="" fetchpriority="high">
@@ -9,16 +9,30 @@
   <nav class="floor-switch" aria-label="층별 시작 위치 안내"><button data-floor="2F" aria-pressed="true" title="2층 시작 위치 안내">2층</button><button data-floor="3F" aria-pressed="false" title="3층 시작 위치 안내">3층</button></nav>
   <section class="welcome" id="welcome" aria-labelledby="entry-title">
    <div class="entry-story">
-    <div class="entry-line"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M6 17V7Q6 3 14 3T22 7V17Q22 20 19 20H9Q6 20 6 17ZM6 12H22M14 5V12M9 20L6 25M19 20L22 25M8 23H20"/><circle cx="10" cy="16" r="1"/><circle cx="18" cy="16" r="1"/></svg>SEOUL TRAVEL CLUB</div>
-    <h1 id="entry-title">서울역<span>여행체험</span></h1>
-    <p>철도블록부터 인생네컷까지.<br>서울역을 걸으며 스탬프 6개를 모아보세요.</p>
+    <div class="entry-line" aria-hidden="true"><i></i> SEOUL TRAVEL CLUB</div>
+    <h1 id="entry-title"><span class="entry-place">서울역<svg aria-hidden="true" viewBox="0 0 152 96" class="express">
+     <g fill="none" stroke="currentColor" stroke-linecap="round">
+      <path d="M35 27h20m-44 14h31M3 55h19" stroke-width="4"/>
+      <path d="M27 78h95m-101 9h67" stroke-width="3"/>
+     </g>
+     <path fill="currentColor" d="M72 21h15c15 0 22 6 40 22l14 13c8 8 6 14-7 14H27l8-10h64c5 0 5-4 1-5L44 50l10-12c7-9 11-17 18-17Z"/>
+     <path fill="#153047" d="M78 27h10c11 0 17 6 25 13l9 8c-15-2-29-5-42-8L76 30q-1-3 2-3Z"/>
+     <path fill="#319cbe" d="M90 30c8 2 13 5 20 12l-9-2Z"/>
+     <path fill="var(--sun)" d="m136 56-20-4q-4-1-1 3l7 6h17Z"/>
+     <path fill="var(--sun)" class="twinkle" d="M133 0c2 15 5 18 19 21-14 3-17 6-19 21-3-15-6-18-20-21 14-3 17-6 20-21Z"/>
+    </svg></span> <span class="entry-game">여행체험</span></h1>
+    <p>철도블럭부터 인생네컷까지<br>서울역을 누비며 <strong>스탬프 6개</strong>를 모아 보세요.</p>
    </div>
    <div class="entry-selector">
-    <div class="entry-heading"><span>나의 여행자</span><button id="welcome-dress" class="dress-link" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6a2.3 2.3 0 1 1 3.6 1.9Q12 9 12 10L2.8 16Q1 18 4 18H20Q23 18 21.2 16L12 10"/></svg>직접 꾸미기 <span>↗</span></button></div>
+    <div class="entry-heading"><span>여행자 선택</span><button id="welcome-dress" class="dress-link" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6a2.3 2.3 0 1 1 3.6 1.9Q12 9 12 10L2.8 16Q1 18 4 18H20Q23 18 21.2 16L12 10"/></svg>직접 꾸미기 <span>↗</span></button></div>
     <div id="welcome-characters" class="character-grid" role="group" aria-label="여행 캐릭터 선택" aria-describedby="entry-gesture"></div>
-    <span id="entry-gesture">화면에서 여행자를 좌우로 끌면 돌려 볼 수 있습니다.</span>
+    <span id="entry-gesture"><svg viewBox="0 0 28 18" aria-hidden="true"><path d="M5 7C2 8 1 9 1 11c0 3 5 5 13 5s13-2 13-5c0-2-1-3-4-4M5 2v5H1M23 2v5h4"/></svg>좌우로 돌려 보기<span class="entry-keyboard">. 화면을 드래그하거나 3D 화면에 초점을 맞추고 좌우 방향키를 누르세요.</span></span>
    </div>
-   <button id="start" class="primary" type="button" disabled>나의 여행 시작하기 <span>→</span></button>
+   <button id="start" class="primary" type="button" disabled>
+    <svg class="boarding" aria-hidden="true" viewBox="0 0 28 28"><rect x="5" y="3" width="18" height="18" rx="4"/><path d="M5 13H23M14 3v10M9 21l-4 5M19 21l4 5M7 24h14M9 17h1m8 0h1"/></svg>
+    여행 시작하기
+    <span aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M3 14h21M15 5l9 9-9 9"/></svg></span>
+   </button>
   </section>
   <aside class="journey-hud" aria-label="나의 여행 진행">
     <button id="passport-hud-open" type="button" aria-haspopup="dialog" aria-controls="passport-panel">
@@ -44,17 +58,19 @@
     <button id="view-toggle" type="button" aria-label="공간 조망과 산책 시점 전환" title="조망·산책 시점 전환">▧ <span>공간 조망</span></button>
     <button id="eye-view" type="button" aria-pressed="false">◎ <span id="eye-label">1인칭으로 보기</span></button>
     <button id="tids-view" type="button">▥ <span>열차행선안내 보기</span></button>
+    <button id="scenery-toggle" type="button" aria-pressed="false" aria-keyshortcuts="H">⛶ <span>풍경만 보기 <small>다시 탭하면 도구 표시 · H</small></span></button>
     <button id="light-toggle" type="button" aria-label="시간대와 화질" aria-haspopup="dialog">☀ <span>시간대와 화질 <small id="period-label">서울 시각 · 자동</small></span></button>
     <button id="npc-toggle" type="button" aria-pressed="true" aria-label="모의 산책자 켜기와 끄기">♙ <span>모의 산책자 켬</span></button>
     <button id="stats-toggle" type="button" aria-expanded="false" aria-label="성능 표시" title="성능 표시">◴ <span>성능 표시</span></button>
    </div>
   </section>
+  <output id="scenery-tip" role="status" hidden>한 번 탭하거나 H 키를 누르면 도구가 다시 보입니다</output>
   <output id="stats" hidden></output><div id="toast" role="status" aria-live="polite"></div>
   <div id="name-labels" aria-hidden="true"></div>
   <div id="move-pad" aria-label="이동 조이스틱"><span>이동</span><div id="stick"></div></div>
   <aside id="connection-prompt" class="connection-prompt" hidden><div><strong id="ride-name"></strong><span id="ride-floor"></span></div><button id="ride-connection" class="primary">층간 이동 · Enter</button></aside><output id="travel-status" class="travel-status" role="status" hidden></output>
   <aside id="nearby-prompt" class="nearby-prompt" hidden aria-label="근처 여행 미션"><span class="nearby-symbol" aria-hidden="true">✦</span><div><strong id="nearby-name"></strong><span id="nearby-note"></span></div><button id="nearby-action" class="primary">말 걸기 · E</button></aside>
-  <div class="play-actions" id="play-actions"><button id="jump">↑ 점프</button><button id="wave">✧ 인사</button><button id="pose-open" aria-expanded="false" aria-label="다른 동작 선택">⋯</button><div id="pose-menu" hidden><button data-pose="bow">고개 숙여 인사</button><button data-pose="cheer">두 팔 만세</button><button data-pose="sit">잠깐 앉기</button></div></div>
+  <div class="play-actions" id="play-actions"><button id="jump"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21h16M12 16V3m-6 6 6-6 6 6"/></svg>점프</button><button id="wave"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14 7 6a1.5 1.5 0 0 1 3-1l2 6-1-7a1.5 1.5 0 0 1 3-.5l1 7 .5-5a1.5 1.5 0 0 1 3 0L18 11l1-2a1.5 1.5 0 0 1 3 1l-2 7a7 7 0 0 1-12 2l-4-5a1.6 1.6 0 0 1 2-2.4ZM4 3 2 7M21 3l1 2"/></svg>인사</button><button id="pose-open" aria-expanded="false" aria-label="다른 동작 선택">⋯</button><div id="pose-menu" hidden><button data-pose="bow">고개 숙여 인사</button><button data-pose="cheer">두 팔 만세</button><button data-pose="sit">잠깐 앉기</button></div></div>
   <div id="loading" class="loading" role="status"><span class="loader"></span><span id="loading-note">서울역 2·3층을 불러오고 있어요.</span><button id="retry" hidden>다시 불러오기</button></div>
   <aside class="panel" id="facility-panel" hidden aria-labelledby="facility-title"><div class="panel-head"><span class="eyebrow">PLACES IN SEOUL STATION</span><button data-close="facility-panel" aria-label="시설 목록 닫기">×</button></div><h2 id="facility-title">어디에서 만날까요?</h2><p class="fine">층과 장소를 확인하고 가까운 보행 지점으로 이동하세요.</p><div class="place-filters" aria-label="시설 목록 층 선택"><button data-list-floor="all" aria-pressed="true">전체</button><button data-list-floor="2F" aria-pressed="false">2층</button><button data-list-floor="3F" aria-pressed="false">3층</button></div><div id="facility-list"></div></aside>
   <aside class="panel facility-info" id="facility-info" hidden aria-labelledby="facility-name"><div class="panel-head"><span class="eyebrow" id="facility-floor">SEOUL STATION</span><button data-close="facility-info" aria-label="시설 정보 닫기">×</button></div><h2 id="facility-name"></h2><img id="facility-photo" alt="등록된 매장·시설 사진" hidden><p id="facility-notes"></p><dl id="facility-facts"></dl><div id="facility-products"></div><label class="destination-mode">이동 방식<select data-destination-mode><option value="teleport">순간이동</option><option value="route">경로 표시</option><option value="walk" selected>경로 따라 걷기</option></select></label><button id="facility-move" class="primary">경로 따라 걷기</button><a id="facility-precise" class="text-button" target="_blank" rel="noopener">정밀 지도에서 확인 ↗</a></aside>
