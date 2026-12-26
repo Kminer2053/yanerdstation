@@ -6,6 +6,7 @@ import './commons-welcome.css';
 import './commons-passport.css';
 import {PALETTE,SPAWN,makeIndexes,validPoint,groundAt,slide,traversable,nearestCell,shortAngle,directedConnections,relocationNode,sampleTravel,travelDuration} from './commons-core.js';
 import {createCommonsWorld} from './commons-world.js';
+import {createLounge} from './commons-lounge.js';
 import {createPresence} from './commons-presence.js';
 import {gamePlaces,gameRoomVersion} from './commons-game-core.js';
 import {createAdventureUI,rememberedCharacter} from './commons-adventure.js';
@@ -18,7 +19,7 @@ import {PLATFORM111_MEDIA} from '../app/platform111-slides.js';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),floorLabel=f=>f==='2F'?'2층':f==='3F'?'3층':f;
 $('platform111-credit').innerHTML=PLATFORM111_MEDIA.creditHtml;
 const self={id:'self',self:true,floor:'2F',x:SPAWN[0],y:0,z:SPAWN[1],yaw:1.78,cameraYaw:1.78,pitch:-.31,color:0,character:rememberedCharacter(),heldItem:'',pose:'idle',jump:0,moving:false,travel:null};
-let hall,architecture,custom,indexes,world,presence,navigation,adventure,gameSpots=[],guides=[],places=[],entered=false,overview=true,npcsOn=true,selected=null,selectedPosition=null,nearConnection=null,connections=[],moveBusy=false,connectionPending=false,cameraFollow=true,frontView=false,moveRequest=0,listFloor='all',jumpAt=-10,poseUntil=0,toastTimer,room=null,raf=0;
+let lounge,hall,architecture,custom,indexes,world,presence,navigation,adventure,gameSpots=[],guides=[],places=[],entered=false,overview=true,npcsOn=true,selected=null,selectedPosition=null,nearConnection=null,connections=[],moveBusy=false,connectionPending=false,cameraFollow=true,frontView=false,moveRequest=0,listFloor='all',jumpAt=-10,poseUntil=0,toastTimer,room=null,raf=0;
 const keys=new Set(),stick={x:0,y:0,pointer:null},look={pointer:null,x:0,y:0,startX:0,startY:0},remote=new Map(),labels=new Map();
 const invitation=new URLSearchParams(location.search).get('room'),invite=/^[a-f0-9]{24}$/.test(invitation||'')?invitation:null;
 const destinationPreference=createDestinationPreference();
@@ -98,14 +99,27 @@ function view(on){overview=on;document.body.dataset.overview=String(on);world?.s
 function start(){if(!world||!adventure)return;entered=true;document.body.dataset.entered='true';view(false);$('scene').focus({preventScroll:true});}
 function pose(name){if(blocked())return;self.pose=name;poseUntil=performance.now()+(name==='sit'?86400_000:2400);world.invalidate();$('pose-menu').hidden=true;$('pose-open').setAttribute('aria-expanded','false');}
 function jump(){if(blocked()||performance.now()-jumpAt<700)return;jumpAt=performance.now();self.pose='idle';}
+function publicStatus(phase,count){
+ const enabled=phase!=='off';
+ $('lounge-switch').textContent=enabled?'혼자 여행으로 전환':'함께 여행하기';
+ $('lounge-info').textContent=enabled?'최대 6명이 20분 동안 함께 여행해요. 여권은 이 탭에만 남아요.':'최대 6명이 20분 동안 함께 여행해요. 다른 여행자에게 캐릭터와 역 안의 위치가 보입니다.';
+ if(!room){
+   $('connection').textContent=enabled?(phase==='joining'?'함께 여행 연결 중':'함께 여행 중'):'혼자 둘러보기';
+   $('open-room').textContent=enabled?(phase==='joining'?'연결 중…':'함께 '+count+'명'):(entered?'여행 모드':'친구 초대');
+ }
+ if(!enabled)remote.clear();
+ world?.invalidate();
+}
 function roomState(state){
+ if(state.connected)lounge?.leave();
+ $('lounge-panel').hidden=!!state.connected||!entered;
  adventure?.setConnected(!!state.connected);
- room=state.room||null;$('connection').textContent=state.connected?(state.moving?'이동 위치 확인 중':state.failed?'연결 지연 · 이동 대기':`함께 ${state.count}명`):'혼자 둘러보기';$('open-room').textContent=state.connected?'초대·공유방 ↗':'함께 입장하기 ↗';$('join-room').hidden=state.connected;$('joined-controls').hidden=!state.connected;
+ room=state.room||null;$('connection').textContent=state.connected?(state.moving?'이동 위치 확인 중':state.failed?'연결 지연 · 이동 대기':`함께 ${state.count}명`):'혼자 둘러보기';$('open-room').textContent=state.connected?'초대·공유방':(entered?'여행 모드':'친구 초대');$('join-room').hidden=state.connected;$('joined-controls').hidden=!state.connected;
  if(state.connected){$('invite-link').value=location.origin+location.pathname+'?room='+state.room;$('invite-note').textContent='방 종료 '+new Date(state.expiresAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' · 이 링크를 공유하면 같은 방으로 입장합니다.';}
  else{$('invite-note').textContent=invite?'초대받은 서울역 공유방으로 입장합니다.':'새 공유방을 만들고 초대 링크를 나눌 수 있어요.';remote.clear();}
  world?.invalidate();
 }
-function openRoom(){clearInput();$('room-error').textContent='';$('join-room').textContent=invite?'초대받은 방에 입장':'공유방 만들기';$('room-dialog').showModal();}
+function openRoom(){clearInput();$('lounge-panel').hidden=!!room||!entered;$('room-error').textContent='';$('join-room').textContent=invite?'초대받은 방에 입장':'공유방 만들기';$('room-dialog').showModal();}
 function onReconcile(position,floor,travel){
  if(navigation?.active&&!connectionPending)navigation.cancel('reconciled');
  const fromFloor=self.floor;self.floor=floor;self.x=position[0];self.z=position[1];self.y=groundAt(indexes[floor],self.x,self.z);self.jump=0;self.pose='idle';self.moving=false;jumpAt=-10;
@@ -224,8 +238,35 @@ function frame(now){
  if(self.moving||now>poseUntil)self.pose='idle';const age=(now-jumpAt)/1000;self.jump=!travelling()&&age>=0&&age<.65?Math.sin(age/.65*Math.PI)*.55:0;
  if(self.moving||self.travel)stepTime+=dt*rate;
  self.stepTime=stepTime;
- if(!self.travel)presence.record(self.x,self.z,self.floor);presence.update(now);
- const people=[visualPerson(self,now)],alive=new Set();for(const p of presence.peers(now)){
+ if(!self.travel)presence.record(self.x,self.z,self.floor);presence.update(now);lounge.update(now);
+ const people=[visualPerson(self,now)],alive=new Set();for(const p of lounge.active?lounge.peers():presence.peers(now)){
+  if(p.publicGuest){
+   if(p.floor!==self.floor)continue;
+   // Interpolate ordinary walking without pulling an avatar across a wall.
+   // A floor change or a long discontinuity starts a fresh observation.
+   let r=remote.get(p.id);
+   if(!r||r.floor!==p.floor){
+    r={...p,moving:false};remote.set(p.id,r);
+   }
+   alive.add(p.id);
+   if(r.receivedAt!==p.receivedAt){
+    const distance=Math.hypot(p.x-r.x,p.z-r.z);
+    const duration=distance<.02||distance>17||!traversable(indexes[p.floor],[r.x,r.z],[p.x,p.z])
+     ?0:Math.min(1450,Math.max(220,distance*365));
+    const origin={x:r.x,z:r.z,yaw:r.yaw};
+    Object.assign(r,p,{origin,duration});
+   }
+   const u=r.duration?clamp((now-r.receivedAt)/r.duration,0,1):1;
+   if(r.origin){
+    r.x=r.origin.x+(p.x-r.origin.x)*u;r.z=r.origin.z+(p.z-r.origin.z)*u;
+    r.yaw=r.origin.yaw+shortAngle(r.origin.yaw,p.yaw)*Math.min(1,u*3);
+    r.y=groundAt(indexes[p.floor],r.x,r.z);
+   }
+   r.moving=u<1;r.pose=r.moving?'idle':p.pose;
+   r.jump=p.pose==='jump'?.4*Math.sin(Math.PI*clamp((now-p.receivedAt)/650,0,1)):0;
+   if(Math.hypot(r.x-self.x,r.z-self.z)>.72&&!guides.some(g=>g.floor===r.floor&&Math.hypot(r.x-g.x,r.z-g.z)<.56))people.push(r);
+   continue;
+  }
   alive.add(p.id);let r=remote.get(p.id);if(!r||r.floor!==p.floor){r={...p,y:p.y??groundAt(indexes[p.floor],p.x,p.z)};remote.set(p.id,r);}const gap=Math.hypot(r.x-p.x,r.z-p.z);r.x+=(p.x-r.x)*Math.min(1,dt*6);r.z+=(p.z-r.z)*Math.min(1,dt*6);r.y=p.y??groundAt(indexes[p.floor],p.x,p.z);r.yaw+=shortAngle(r.yaw,p.yaw)*Math.min(1,dt*7);r.color=p.color;r.character=p.character;r.heldItem=p.heldItem||'';r.pose=p.pose;r.moving=gap>.05;r.jump=p.pose==='jump'?.28:0;r.travel=p.travel?{...p.travel,receivedAt:p.receivedAt,fromFloor:Object.keys(hall.floors).sort((a,b)=>Math.abs(hall.floors[a].height-p.travel.path[0][1])-Math.abs(hall.floors[b].height-p.travel.path[0][1]))[0],toFloor:p.floor}:null;people.push(visualPerson(r,now));
  }for(const id of remote.keys())if(!alive.has(id))remote.delete(id);
  people.push(...guides.filter(p=>p.floor===self.floor));
@@ -233,7 +274,7 @@ function frame(now){
  const active=!!greeting||self.moving||self.jump>0||self.pose==='wave'||!!self.travel||people.some(p=>!p.self&&(p.moving||p.pose==='wave'||p.pose==='jump'||p.travel));
  try{world.tick({self:people[0],people,time,dt,active,opening:!entered});
   if(!entered)return;
-  renderLabels(people);connectionUI(now);adventure.update({available:!blocked()&&!navigation.active&&presence.canMove(),people,time});}catch(e){cancelAnimationFrame(raf);presence.leave();$('loading').hidden=false;$('loading-note').textContent='3D 화면을 계속 그리지 못했어요. 다시 불러와 주세요.';$('retry').hidden=false;console.error('서울역 렌더링 실패',e);}
+  renderLabels(people);connectionUI(now);adventure.update({available:!blocked()&&!navigation.active&&presence.canMove(),people,time});}catch(e){cancelAnimationFrame(raf);lounge?.leave();presence.leave();$('loading').hidden=false;$('loading-note').textContent='3D 화면을 계속 그리지 못했어요. 다시 불러와 주세요.';$('retry').hidden=false;console.error('서울역 렌더링 실패',e);}
 }
 function inputs(){
  const isTyping=e=>e.target?.closest?.('input,textarea,select,[contenteditable=true]');
@@ -276,17 +317,25 @@ async function boot(){
   const responses=await Promise.all(['/data/commons/hall.json','/data/commons/architecture.json','/data/commons/custom.json'].map(url=>fetch(url,{cache:'no-cache'})));if(responses.some(r=>!r.ok))throw Error('공간 자료를 불러오지 못했어요.');[hall,architecture,custom]=await Promise.all(responses.map(r=>r.json()));if(architecture.hallVersion!==hall.version||custom.hallVersion!==hall.version)throw Error('공간 자료의 버전이 다릅니다. 새로 열어 주세요.');indexes=makeIndexes(hall,architecture,custom);$('revision').textContent=hall.revision;
   const spawn=hall.floors['2F'].spawn;self.x=spawn[0];self.y=spawn[1];self.z=spawn[2];collectPlaces();connections=directedConnections(hall);gameSpots=gamePlaces(hall,custom,indexes);
   world=await createCommonsWorld({host:$('scene'),hall,architecture,custom,indexes,onFacility:showFacility,onPosition:requestPosition,onError:toast,onStats:s=>{syncGraphics();$('stats').textContent=`${s.renders} 렌더/초 · 화면 루프 ${s.fps}Hz\n${s.drawCalls} draw calls · ${s.triangles.toLocaleString()} 삼각형\n텍스처 ${s.textures} · 도형 ${s.geometries}\n${floorLabel(self.floor)} · ${self.moving?'이동':'정지'} · (${self.x.toFixed(1)}, ${self.z.toFixed(1)})m\n정지 중에는 필요할 때만 렌더링`;}});
-  world.setFloor(self.floor);world.setOverview(false);syncGraphics();presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{missionId:p.id,mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
-  roomState({connected:false});
+  world.setFloor(self.floor);world.setOverview(false);syncGraphics();lounge=createLounge({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,notify:toast,onStatus:publicStatus});presence=createPresence({version:gameRoomVersion(hall,architecture,custom),getSelf:()=>self,canTraverse:(floor,from,to)=>traversable(indexes[floor],from,to),onState:roomState,onReconcile,onNotice:toast,onGame:game=>adventure?.receive(game)});initNavigation();adventure=createAdventureUI({self,places:gameSpots,indexes,presence,world,clearInput,goTo:p=>moveNode(p.pointId,{missionId:p.id,mode:destinationPreference.mode,face:p.lookAt,faceSize:[4,0,3],label:p.name}),getDestinationMode:()=>destinationPreference.mode,onNotice:toast,productImage:'/assets/commons/guunran-sai-item.png'});initNpc();inputs();renderFacilityList();updateFloorControls();refreshDestinationControls();
+  roomState({connected:false});publicStatus('off',0);
   previous=performance.now();
   world.tick({self,people:[self],time:previous/1000,dt:0,active:true,opening:true});
   document.body.dataset.ready='true';
   $('loading').hidden=true;
-  for(const id of ['start','welcome-dress','open-room'])$(id).disabled=false;
+  for(const id of ['start','solo-start','welcome-dress','open-room'])$(id).disabled=false;
   raf=requestAnimationFrame(frame);if(invite)openRoom();
  }catch(e){$('loading-note').textContent=e.message||'이 기기에서 3D 공간을 준비하지 못했어요.';$('retry').hidden=false;}
 }
-$('start').addEventListener('click',start);$('retry').addEventListener('click',()=>location.reload());$('open-room').addEventListener('click',openRoom);
+$('solo-start').addEventListener('click',()=>{start();publicStatus('off',0);});
+$('start').addEventListener('click',()=>{start();if(entered&&!room)lounge.join();});
+$('lounge-switch').addEventListener('click',()=>{
+ if(!entered||room)return;
+ $('room-dialog').close();
+ if(lounge.active){lounge.leave();toast('혼자 여행으로 전환했어요.');}
+ else lounge.join();
+});
+$('retry').addEventListener('click',()=>location.reload());$('open-room').addEventListener('click',openRoom);
 $('join-room').addEventListener('click',async()=>{const b=$('join-room');b.disabled=true;$('room-error').textContent='';try{await presence.join(invite,self.color);$('room-dialog').close();start();toast('공유방에 입장했어요. 초대 링크를 나눠 보세요.');}catch(e){$('room-error').textContent=e.message;}finally{b.disabled=false;}});
 $('leave-room').addEventListener('click',()=>{presence.leave();$('room-dialog').close();toast('공유방에서 나왔어요. 혼자 산책을 계속할 수 있어요.');});
 $('copy-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('invite-link').value);toast('초대 링크를 복사했어요.');}catch{$('invite-link').select();toast('링크를 선택했어요. 복사해서 공유해 주세요.');}});
@@ -356,5 +405,5 @@ $('npc-toggle').addEventListener('click',()=>{
 $('stats-toggle').addEventListener('click',()=>{$('stats').hidden=!$('stats').hidden;$('stats-toggle').setAttribute('aria-expanded',String(!$('stats').hidden));});
 $('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump();});$('jump').addEventListener('click',jump);$('wave').addEventListener('click',()=>pose('wave'));
 $('pose-open').addEventListener('click',()=>{$('pose-menu').hidden=!$('pose-menu').hidden;$('pose-open').setAttribute('aria-expanded',String(!$('pose-menu').hidden));});for(const b of document.querySelectorAll('[data-pose]'))b.addEventListener('click',()=>pose(b.dataset.pose));
-window.addEventListener('pagehide',()=>{cancelAnimationFrame(raf);navigation?.cancel('dispose');adventure?.dispose();presence?.dispose();world?.dispose();},{once:true});
+window.addEventListener('pagehide',()=>{cancelAnimationFrame(raf);navigation?.cancel('dispose');adventure?.dispose();lounge?.leave();presence?.dispose();world?.dispose();},{once:true});
 boot();

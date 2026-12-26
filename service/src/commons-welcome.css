@@ -229,3 +229,36 @@ body[data-ready=true] :is(.entry-selector,#start){animation:board-in .48s cubic-
 @media(prefers-reduced-motion:reduce){
  #commons #welcome *,body[data-ready=true] #scene canvas{animation:none!important;transition:none!important}
 }
+
+/* The primary ticket joins the open station. No connection before boarding. */
+#commons #welcome #solo-start {
+ position:absolute;bottom:var(--base);left:calc(var(--margin) + clamp(276px,24vw,444px) + 12px);
+ height:var(--action-height);min-height:0;min-width:98px;padding:0 18px;white-space:nowrap;
+ color:white;background:#122b43e6;border:1px solid #fffc;border-radius:12px;
+ font-size:clamp(14px,1.2vw,19px);font-weight:680;pointer-events:auto
+}
+#commons #welcome #solo-start:hover{background:#254867}
+body:not([data-ready=true]) #commons #solo-start{visibility:hidden}
+@media(max-width:1000px),(max-height:620px){
+ #commons #welcome #solo-start{left:calc(var(--margin) + clamp(223px,31vw,277px) + 10px);padding:0 10px;min-width:80px}
+}
+@media(min-width:701px) and (max-width:799px) and (orientation:landscape){
+ #commons #welcome #start{width:204px}
+ #commons #welcome #solo-start{left:calc(var(--margin) + 212px)}
+}
+@media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:81/100){
+ #commons #welcome{--entry-width:min(calc(100% - 2*var(--margin)),490px)}
+ #commons #welcome #start{width:calc(var(--entry-width) * .70 - 5px);left:calc((100% - var(--entry-width))/2);right:auto;padding-inline:10px;font-size:clamp(14px,4vw,18px);grid-template-columns:1fr auto 1fr}
+ #commons #welcome #solo-start{width:calc(var(--entry-width)*.30 - 5px);left:auto;right:calc((100% - var(--entry-width))/2);padding:0 4px;min-width:0}
+}
+@media(max-height:560px) and (orientation:landscape),(max-width:700px) and (orientation:landscape){
+ #commons #welcome #start{width:min(188px,30vw);font-size:14px;padding:0 4px;display:flex;justify-content:center}
+ #commons #welcome #start::before,#commons #welcome #start span{display:none}
+ #commons #welcome #start{mask:none}
+ #commons #welcome #solo-start{left:calc(var(--margin) + min(188px,30vw) + 7px);font-size:13px;min-width:65px;padding:0 7px}
+}
+
+#room-dialog #lounge-panel{background:#e8f2ef;padding:14px;border-radius:12px;margin-block:12px 20px}
+#lounge-panel p{font-size:14px;line-height:1.5;margin:0 0 10px}
+#room-dialog #lounge-switch{width:100%;font-weight:700;min-height:44px;background:#153047;color:white}
+#room-dialog h3{font-size:18px;margin:0}
