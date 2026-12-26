@@ -7,8 +7,8 @@ export function lightTravelers(scene,shared){
   const actors=scene.children.filter(o=>o.isInstancedMesh&&o.name.startsWith('avatar:'));
   const lit=new Set();
   function light(program){
-    const {sunVector,sunset,night}=shared;
-    Object.assign(program.uniforms,{sunVector,sunset,night});
+    const {sunVector,sunset,night,passage}=shared;
+    Object.assign(program.uniforms,{sunVector,sunset,night,passage});
     program.vertexShader='varying vec3 subject;\n'+program.vertexShader.replace('#include <project_vertex>',`
       subject=(instanceMatrix*vec4(transformed,1.)).xyz;
       #include <project_vertex>

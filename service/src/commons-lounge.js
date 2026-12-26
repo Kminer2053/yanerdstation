@@ -29,7 +29,9 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
    // Do not create a second membership when a sync reply is merely late.
    // Retry from the visible frame loop only, with backoff and jitter.
    s.peers=empty;
-   const delay=Math.min(60_000,(full?10_000:3000)*2**Math.min(s.failures++,5));
+   // Transport failures and a full station have independent retry budgets.
+   const attempts=full?s.fullFailures++:s.failures++;
+   const delay=Math.min(60_000,(full?10_000:3000)*2**Math.min(attempts,5));
    s.next=clock()+delay*(1+random()*.2);
    status(s,full?'waiting':'reconnecting');
  }
@@ -55,10 +57,10 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
      }
      if(!joining&&(response.status===410||response.status===401)){
        // An idle record can be expired or already collected by another join.
-       forget(state);state.next=now+250;status(state,'reconnecting');return;
+       forget(state);state.failures=0;state.next=now+250;status(state,'reconnecting');return;
      }
      if(response.status===429||response.status===408||response.status>=500){
-       retry(state,response.status===429);return;
+       retry(state,joining&&response.status===429);return;
      }
      if(!response.ok||result.version!==version||!Array.isArray(result.peers)||!result.id||(joining&&!result.token)){
        if(joining&&response.ok)release(result);
@@ -69,7 +71,7 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
      }
      if(joining){state.id=result.id;state.token=result.token;}
      state.peers=result.peers.filter(p=>p.id!==result.id).map(p=>({...p,receivedAt:now}));
-     state.failures=0;state.last=data;state.at=now;state.next=now+1450;
+     state.failures=0;state.fullFailures=0;state.last=data;state.at=now;state.next=now+1450;
      status(state,'joined',result.count??state.peers.length+1);
    }catch{
      if(current===state)retry(state);
@@ -80,7 +82,7 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
  return {
    join(){
      if(current)return;
-     current={busy:false,peers:empty,failures:0,next:0};
+     current={busy:false,peers:empty,failures:0,fullFailures:0,next:0};
      status(current,'joining');
      void send(current);
    },
@@ -97,7 +99,9 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
      if(!s||hidden||s.busy||now<s.next)return;
      const p=getSelf(),last=s.last;
      if(p.travel)return;
-     if(s.token&&now-s.at>=presenceMs){
+     // A clean idle period can expire locally. During recovery a lost reply
+     // may have renewed our seat, so keep syncing until the server says 401/410.
+     if(s.phase==='joined'&&now-s.at>=presenceMs){
        forget(s);
        status(s,'reconnecting');
      }

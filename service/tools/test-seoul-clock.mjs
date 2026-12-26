@@ -17,6 +17,10 @@ for(const date of ['2026-12-21','2026-06-21','2028-02-29','2026-03-21','2026-09-
   let prev;
   for(let i=0;i<1440;i++){
     const sun=stationSun(start+i*60000);
+    const {passage}=travelLighting('auto',start+i*60000);
+    assert(Number.isFinite(passage.x)&&passage.z>0&&passage.power>=0&&passage.power<=1);
+    if(sun.hour<=sun.sunrise||sun.hour>=sun.sunset)assert.equal(passage.power,0);
+    if(sun.hour>sun.sunrise+.5&&sun.hour<sun.sunset-.5)assert.equal(passage.power,1);
     assert(sun.lightHour>=0&&sun.lightHour<24);
     assert(sun.warmth>=0&&sun.warmth<=1&&sun.darkness>=0&&sun.darkness<=1);
     if(prev){
@@ -31,6 +35,11 @@ const morning=travelLighting('auto',visiting('07:52'));
 const later=travelLighting('auto',visiting('07:53'));
 assert.equal(morning.label,'아침');
 assert.equal(morning.dx,later.dx);
+assert.equal(morning.passage.x,later.passage.x);
+assert(morning.passage.power<later.passage.power);
+assert(morning.passage.x>0&&travelLighting('auto',visiting('16:00')).passage.x<0);
+assert(travelLighting('auto',visiting('12:30')).passage.z>
+       travelLighting('auto',Date.parse('2026-06-21T12:30:00+09:00')).passage.z);
 assert.notEqual(morning.darkness,later.darkness);
 assert(morning.dx<travelLighting('auto',visiting('17:08')).dx);
 for(const [selection,label] of Object.entries({morning:'아침',noon:'한낮',golden:'노을',night:'야간'})){
@@ -39,6 +48,8 @@ for(const [selection,label] of Object.entries({morning:'아침',noon:'한낮',go
     assert.equal(manual.label,label);
     assert.equal(manual.clock.time,time);
     assert.equal(manual.darkness,selection==='night'?1:0);
+    assert.equal(manual.passage.power,selection==='night'?0:1);
+    assert.deepEqual(manual.passage,travelLighting(selection,visiting('00:00')).passage);
   }
 }
 assert.equal(travelLighting('unknown',visiting('00:00')).selection,'auto');

@@ -140,6 +140,40 @@ try{
  full.client.join();await respond(expectAction('join'),{},429);
  full.client.leave();full.step(120_000);quiet();
 
+ // A transport failure before admission must not inflate the first capacity wait.
+ const queued=fixture();queued.client.join();
+ expectAction('join').reject(Error('offline'));await flush();
+ queued.step(3000);await respond(expectAction('join'),{},503);
+ queued.client.online();queued.step(1);await respond(expectAction('join'),{},429);
+ queued.client.online();queued.step(9999);quiet();queued.step(1);
+ await respond(expectAction('join'),{},429);
+ queued.step(19999);quiet();queued.step(1);
+ await respond(expectAction('join'),ok('seat',[],true),201);
+ queued.client.leave();expectAction('leave','seat');
+
+ // Both syncs were accepted but their responses timed out. At t=21 s the
+ // original membership is still live even though the last ACK is >20 s old.
+ for(const code of [200,401,410]){
+  const lost=fixture();await enter(lost,[friend]);
+  for(const gap of [6000,3000]){
+   lost.step(gap);
+   const pending=expectAction('sync','first');
+   pending.opts.signal.addEventListener('abort',()=>pending.reject(Error('lost reply')));
+   lost.step(3500);alarms.values().next().value();await flush();
+   assert(!lost.client.connected);quiet();
+  }
+  lost.step(5000,true);lost.client.online();lost.step(0,true);quiet();lost.step(0);
+  await respond(expectAction('sync','first'),code===200?{...ok(),count:100}:{},code);
+  if(code!==200){
+   // A stale token is dropped only on a definitive server response.
+   lost.step(249);quiet();lost.step(1);
+   await respond(expectAction('join'),ok('replacement',[],true),201);
+  }else assert.deepEqual(lost.events.at(-1),['joined',100]);
+  assert(lost.client.connected);assert.deepEqual(lost.me.game.stamps,['briefing']);
+  assert.deepEqual(lost.notices,[]);lost.client.leave();
+  expectAction('leave',code===200?'first':'replacement');quiet();
+ }
+
  const retry=fixture();await enter(retry,[friend]);retry.me.moving=true;retry.step(1500);
  await respond(expectAction('sync','first'),{retryAfterMs:1900},429);
  assert(retry.client.active);assert.equal(retry.notices.length,0);
@@ -179,7 +213,7 @@ try{
  assert.equal(race.notices.length,0);
  race.client.leave();expectAction('leave','last');quiet();
  assert.equal(alarms.size,0);
- console.log('PASS: public count, timeout, idle and moving cadence, visible retries, full station, hidden-tab rejoin, tab closure, display-only payloads, late response isolation.');
+ console.log('PASS: public count, timeout, idle and moving cadence, visible retries, full station, lost replies, expired tokens, hidden-tab rejoin, tab closure, display-only payloads, late response isolation.');
 }finally{
  Object.assign(globalThis,original);
 }

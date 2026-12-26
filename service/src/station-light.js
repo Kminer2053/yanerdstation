@@ -23,10 +23,36 @@ export function createLight(ctx, initialLow=false){
   const dir=new T.Vector3(.9,1,.57);
   const ribbon=screens.meshes.find(m=>m.userData.surfaceId==='media-ribbon');
   const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const shared={lightField:uniform(null),shadowCenter:uniform(new T.Vector2()),screenLight:uniform(ribbon.material.map),level:uniform(0),inMirror:uniform(false),peopleShadow:uniform(null),night:uniform(0),sunset:uniform(1),sunVector:uniform(dir),occlusion:uniform(null),stone:uniform(granite()),mirror:uniform(null),polished:uniform(false),reflectionMatrix:uniform(matrix)};
+  const shared={lightField:uniform(null),shadowCenter:uniform(new T.Vector2()),screenLight:uniform(ribbon.material.map),level:uniform(0),inMirror:uniform(false),peopleShadow:uniform(null),night:uniform(0),sunset:uniform(1),sunVector:uniform(dir),passage:uniform(new T.Vector3()),occlusion:uniform(null),stone:uniform(granite()),mirror:uniform(null),polished:uniform(false),reflectionMatrix:uniform(matrix)};
   const finalScene=new T.Scene(),quadCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const finalMat=new T.ShaderMaterial({uniforms:{source:uniform(null),gain:uniform(1),night:shared.night,grade:uniform(0),focus:uniform(0),pixel:uniform(new T.Vector2()),lens:uniform(new T.Vector2()),clipPlanes:uniform(new T.Vector2()),depthMap:uniform(null)},vertexShader:fullscreen,fragmentShader:optics,depthTest:false,depthWrite:false});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),finalMat);
+  // A reflection on the lip of the opening. It peaks only as the viewing
+  // angle crosses the specular lobe, never on an animation timer.
+  const glint=new T.Vector3(),spark=uniform(0);
+  finalMat.uniforms.opening=uniform(glint);
+  finalMat.uniforms.spark=spark;
+  function projectOpening(passage,enabled){
+    spark.value=0;
+    const eye=camera.position;
+    if(!enabled||!passage.power||eye.z<42||eye.z>=64||eye.y>9)return;
+    const dx=eye.x-3.82,dz=64-eye.z;
+    const offset=Math.atan2(dx,dz)-passage.x*.55;
+    const glancing=Math.exp(-offset*offset*3.4);
+    if(glancing<.01)return;
+    // Project onto the far side of the opening so the depth test includes
+    // the full truss and its signs, even from eye level.
+    glint.set(3.82-11.2*passage.x,4.35,78.22).applyMatrix4(camera.matrixWorldInverse);
+    const distance=-glint.z;
+    if(distance<2)return;
+    glint.applyMatrix4(camera.projectionMatrix);
+    if(Math.max(Math.abs(glint.x),Math.abs(glint.y))>=1)return;
+    const smooth=(value,lo,hi)=>{const t=Math.max(0,Math.min(1,(value-lo)/(hi-lo)));return t*t*(3-2*t)};
+    const inView=1-smooth(Math.max(Math.abs(glint.x),Math.abs(glint.y)),.76,1);
+    glint.set(glint.x*.5+.5,glint.y*.5+.5,distance);
+    spark.value=passage.power*inView*smooth(dz,1.5,4)*(1-smooth(dz,14,22))
+      *(.19*glancing+.81*Math.exp(-offset*offset*78));
+  }
   quad.frustumCulled=false;finalScene.add(quad);
   let mainRT=null,mirrorRT=null,lastMask='',isOn=false,dim=initialLow,lastMirror=-10;
   const people=createTravelers({scene,hall,indexes,index:indexes['2F'],low:dim});
@@ -40,6 +66,7 @@ export function createLight(ctx, initialLow=false){
   const fabric=people.group.children[0].material;
   fabric.onBeforeCompile=program=>{
     program.uniforms.sunVector=shared.sunVector;
+    program.uniforms.passage=shared.passage;
     program.uniforms.night=shared.night;
     program.uniforms.sunset=shared.sunset;
     program.vertexShader='varying vec3 coatPosition;\n'+program.vertexShader.replace('#include <project_vertex>', `
@@ -50,7 +77,7 @@ export function createLight(ctx, initialLow=false){
       float sunbeam=beam(coatPosition,.055)*(1.-night);
       vec3 eye=normalize(cameraPosition-coatPosition);
       float rim=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
-      float backlight=max(0.,dot(-eye,normalize(sunVector)));
+      float backlight=max(0.,dot(-eye,lightDirection(coatPosition)));
       outgoingLight*=.77+.44*sunbeam;
       outgoingLight+=rim*(sunlight()*(.021+sunbeam*(.067+.18*backlight))+night*vec3(.066,.101,.134));
       outgoingLight+=night*vec3(.006,.009,.016);
@@ -120,11 +147,13 @@ export function createLight(ctx, initialLow=false){
     const {dx,dz,warmth:sunset,darkness:night,gain}=lighting;
     if(shared.night.value!==night||shared.sunset.value!==sunset)lastMirror=-10;
     dir.set(dx,1,dz);
+    const {passage}=lighting;
+    shared.passage.value.set(passage.x,passage.power,passage.z);
     glass.update(!dim&&night<.995);
     concourse.update(time,grade);
-    const key=[dx,dz,dim,level].join('/');
+    const key=[dx,dz,dim,level,passage.x,passage.z].join('/');
     if(lastMask!==key){
-      shared.occlusion.value?.dispose();shared.occlusion.value=occluders(maskSources,dim,dir,level);lastMask=key;
+      shared.occlusion.value?.dispose();shared.occlusion.value=occluders(maskSources,dim,dir,level,passage);lastMask=key;
     }
     shared.night.value=night;shared.sunset.value=sunset;
     sun.color.copy(noonSun).lerp(warmSun,sunset).lerp(nightSun,night);sun.position.copy(dir);
@@ -187,6 +216,7 @@ export function createLight(ctx, initialLow=false){
     post.depthMap.value=mainRT.depthTexture;
     post.focus.value=portrait?Math.hypot(camera.position.x-self.x,camera.position.z-self.z):0;
     renderer.setRenderTarget(mainRT);renderer.render(scene,camera);
+    projectOpening(passage,withDepth&&!portrait&&!reduced&&floorId==='2F');
     finalMat.uniforms.source.value=mainRT.texture;
     renderer.setRenderTarget(null);renderer.render(finalScene,quadCam);
     if(photo)lastMirror=-10;

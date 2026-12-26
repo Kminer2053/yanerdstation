@@ -7,7 +7,7 @@ import {daylight} from './station-materials.js';
 export function createWindowLight(renderer,shared) {
   const scene=new T.Scene(),camera=new T.Camera();
   const pass=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{sunVector:shared.sunVector},depthTest:false,depthWrite:false,
+    uniforms:{sunVector:shared.sunVector,passage:shared.passage},depthTest:false,depthWrite:false,
     vertexShader:`varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:daylight+`
       varying vec2 at;

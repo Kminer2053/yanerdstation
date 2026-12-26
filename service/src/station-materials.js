@@ -17,6 +17,8 @@ export const daylight = /*glsl*/`
 uniform float night;
 uniform float sunset;
 uniform vec3 sunVector;
+// Horizontal slope (xz) and daylight weight (y) for the south opening.
+uniform vec3 passage;
 float band(float x,float a,float b,float feather){
   return smoothstep(a-feather,a+feather,x)*(1.-smoothstep(b-feather,b+feather,x));
 }
@@ -30,7 +32,17 @@ float hash(vec2 p){
   return fract((p3.x+p3.y)*p3.z);
 }
 vec2 radial(vec3 p){return p.xz+vec2(10.3,118.);}
+vec3 lightDirection(vec3 p){
+  return normalize(p.z>39.6?vec3(passage.x,1.,passage.z):sunVector);
+}
+float sideBeam(vec3 p,float softness){
+  // A ray must clear the underside of the end of the actual canopy.
+  float height=p.y+(78.22-p.z)/max(.01,passage.z);
+  float edge=1.-smoothstep(10.98-softness,11.33+softness,height);
+  return edge*passage.y*band(p.z,40.,69.,1.1)*band(p.x,-41.,32.,2.);
+}
 float beam(vec3 p,float softness) {
+  if(p.z>39.6)return sideBeam(p,softness);
   vec2 q=radial(p);
   vec2 slope=sunVector.xz;
   float b=dot(q,slope);
@@ -121,8 +133,10 @@ void main(){
   if(inMirror&&y<level-.04)discard;
   float hallEdge=band(p.x,-52.,78.,8.)*band(p.z,-25.,35.,6.);
   float deck=y>=6.06?6.124:0.;
-  float facing=max(0.,dot(n,normalize(sunVector)));
-  float sunlightAt=night>=.995?0.:beam(p,.009)*hallEdge;
+  vec3 lightDir=lightDirection(p);
+  float facing=max(0.,dot(n,lightDir));
+  float passageZone=band(p.z,40.,70.,4.)*band(p.x,-41.,32.,3.);
+  float sunlightAt=night>=.995?0.:beam(p,.009)*max(hallEdge,passageZone);
   float openHall=smoothstep(124.,134.,r)*(1.-smoothstep(146.,153.,r));
   float direct=sunlightAt*(.35+.65*smoothstep(121.,133.,r));
   vec2 uvOcclusion=(p.xz+vec2(104.,112.))/vec2(224.,184.);
@@ -147,7 +161,9 @@ void main(){
   float spots=pow(.5+.25*across+.25*along,4.)*openHall;
   overhead+=vec3(1.,.708,.409)*(.055+.27*night)*spots;
   overhead+=vec3(.88,.54,.32)*(.11+night*.25)*exp(-.8*abs(r-146.))*hallEdge;
-  lit+=overhead;
+  vec3 bounceSky=mix(vec3(.20,.255,.32),vec3(.39,.205,.091),sunset)
+      *passageZone*smoothstep(41.,63.,p.z)*(1.-night);
+  lit+=overhead+bounceSky;
   lit+=displayLight*led*(.36+night*.83);
   vec3 col=vec3(0.);
   if(kind==1.&&abs(n.y)>.78&&abs(y-deck)<.16){
@@ -171,9 +187,9 @@ void main(){
         +texture2D(peopleShadow,po+vec2(stepUV.x,-stepUV.y)).r+texture2D(peopleShadow,po+vec2(-stepUV.x,stepUV.y)).r);
       silhouettes*=1.-smoothstep(.42,.50,max(abs(po.x-.5),abs(po.y-.5)));
     }
-    base+=sunlight()*direct*(1.-shadow.b)*(1.-.98*silhouettes)*2.28;
+    base+=sunlight()*direct*(1.-shadow.b)*(1.-.98*silhouettes)*mix(2.28,4.6,passageZone);
     base*=1.-.39*silhouettes*(1.-night);
-    base+=overhead;
+    base+=overhead*(1.-.33*passageZone*(1.-night))+bounceSky;
     base+=displayLight*led*(.42+night*.95);
     base+=vec3(.36,.205,.096)*exp(-.34*abs(r-120.));
     col=albedo*base*clear;
@@ -190,7 +206,7 @@ void main(){
                     +.26*textureLod(mirror,screen+spread,lod+.95).rgb;
       col+=refl*(.109+.223*spec+.061*night)*(.80+.45*sampleTile.r)*(.84+.29*wear)*(1.-.84*seam)*(.5+.5*clear);
       vec3 bounced=reflect(ray,vec3(0.,1.,0.));
-      float glint=pow(max(0.,dot(bounced,normalize(sunVector))),42.);
+      float glint=pow(max(0.,dot(bounced,lightDir)),42.);
       col+=sunlight()*direct*glint*(.38+.32*wear)*(1.-silhouettes);
     }else{
       col+=displayLight*(.023+spec*.095)*(.57+night)*led;
@@ -199,7 +215,7 @@ void main(){
     vec3 albedo=tint;
     if(mapped)albedo*=texture2D(imageMap,st).rgb;
     float contact=mix(clear,1.,smoothstep(0.,.75,abs(y-deck)));
-    col=albedo*(lit+amb*(.5-.32*n.y)+sunlight()*facing*direct*3.2)*contact;
+    col=albedo*(lit+amb*(.5-.32*n.y)+sunlight()*facing*direct*mix(3.2,1.88,passageZone))*contact;
     if(kind==4.){
       // Static pixels. No animation, repaint, repeat or LED-grid overlay.
       col=albedo*(1.04+.1*night)+vec3(.004,.006,.009);
@@ -247,7 +263,7 @@ void main(){
     }else if(kind==2.){
       // Grazing highlights and reveals on the metal and stone shell.
       float edge=pow(1.-abs(dot(n,ray)),4.);
-      float shine=pow(max(0.,dot(reflect(ray,n),normalize(sunVector))),24.);
+      float shine=pow(max(0.,dot(reflect(ray,n),lightDir)),24.);
       col+=edge*(indirect+displayLight*led*.56)*.145+shine*.095*sunlight()*direct;
       col+=max(albedo-.48,0.)*amb*.15;
       if(y<.16)col*=.85;
@@ -257,8 +273,20 @@ void main(){
   float fog=1.-exp(-max(0.,depth-5.)*.00241);
   if(kind==4.)fog=0.;
   vec3 haze=mix(mix(vec3(.45,.615,.86),vec3(.59,.45,.33),sunset),vec3(.056,.097,.158),night);
-  float halo=pow(max(0.,dot(ray,normalize(sunVector))),6.);
+  float halo=pow(max(0.,dot(ray,lightDir)),6.);
   col=mix(col,haze,fog)+sunlight()*halo*(.04+fog*.21);
+  // Sample the existing shadow mask along the visible ray, only in the
+  // passage, and skip the mirror, screens, lightweight mode and night.
+  if(polished&&!inMirror&&passage.y>0.&&passageZone>0.&&cameraPosition.z>34.&&kind!=4.&&depth>2.){
+    float dist=min(depth,24.),scatter=0.;
+    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+    for(int i=0;i<6;i++){
+      vec3 at=cameraPosition+ray*((float(i)+jitter)*(dist/6.));
+      vec2 uv=(at.xz-(at.y-level)*passage.xz+vec2(104.,112.))/vec2(224.,184.);
+      scatter+=sideBeam(at,.23)*(1.-texture2D(occlusion,uv).b);
+    }
+    col+=sunlight()*scatter*(dist/6.)*.013*passageZone*smoothstep(34.,42.,cameraPosition.z);
+  }
   // Integrate scattered sunlight through the projected clerestory openings.
   if(polished&&!inMirror&&night<.995&&hallEdge>.2&&kind!=4.&&depth>2.){
     float scatter=0.;
@@ -276,7 +304,7 @@ void main(){
 
 // Rasterize contact and projected occluder masks once. These are generated
 // from the existing surfaces in metres; no downloaded light maps.
-export function occluders(meshes,low,dir,level){
+export function occluders(meshes,low,dir,level,passage){
   const pixels=low?4:8,w=pixels*224,h=pixels*184;
   function make(){const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
   const base=make(),sun=make(),combined=make();
@@ -284,22 +312,31 @@ export function occluders(meshes,low,dir,level){
     ctx.setTransform(pixels,0,0,pixels,104*pixels,112*pixels);
     ctx.lineWidth=.078;ctx.strokeStyle=ctx.fillStyle='white';
   }
-  for(const o of meshes){
-    const geom=o.geometry, pos=geom.attributes.position.array,idx=geom.index?.array;
-    const vertex=i=>(idx?idx[i]:i)*3;
-    const tri=(ctx,a,b,c,dx,dz)=>{
-      ctx.beginPath();ctx.moveTo(pos[a]-(pos[a+1]-level)*dx,pos[a+2]-(pos[a+1]-level)*dz);
-      ctx.lineTo(pos[b]-(pos[b+1]-level)*dx,pos[b+2]-(pos[b+1]-level)*dz);
-      ctx.lineTo(pos[c]-(pos[c+1]-level)*dx,pos[c+2]-(pos[c+1]-level)*dz);ctx.closePath();ctx.fill();ctx.stroke();
-    };
-    for(let j=0;j<(idx?.length||pos.length/3);j+=3){
-      const a=vertex(j),b=vertex(j+1),c=vertex(j+2);
+  // Restrict each projection to its own side of the concourse boundary.
+  // Keep the existing hall shadows even when the low side light is long.
+  for(const deck of [false,true]){
+    const slope=deck?passage:dir,limit=level+(deck?11.8:9.5);
+    const start=deck?39.6:-112,end=deck?72:39.6;
+    sun.save();sun.beginPath();sun.rect(-104,start,224,end-start);sun.clip();
+    for(const o of meshes){
+      const geom=o.geometry, pos=geom.attributes.position.array,idx=geom.index?.array;
+      const vertex=i=>(idx?idx[i]:i)*3;
+      const tri=(ctx,a,b,c,dx,dz)=>{
+        ctx.beginPath();ctx.moveTo(pos[a]-(pos[a+1]-level)*dx,pos[a+2]-(pos[a+1]-level)*dz);
+        ctx.lineTo(pos[b]-(pos[b+1]-level)*dx,pos[b+2]-(pos[b+1]-level)*dz);
+        ctx.lineTo(pos[c]-(pos[c+1]-level)*dx,pos[c+2]-(pos[c+1]-level)*dz);ctx.closePath();ctx.fill();ctx.stroke();
+      };
+      for(let j=0;j<(idx?.length||pos.length/3);j+=3){
+        const a=vertex(j),b=vertex(j+1),c=vertex(j+2);
 
-      const min=Math.min(pos[a+1],pos[b+1],pos[c+1]),max=Math.max(pos[a+1],pos[b+1],pos[c+1]);
-      if(max<level+.16||min>level+9.5)continue;
-      if(min<level+.49)tri(base,a,b,c,0,0);
-      tri(sun,a,b,c,dir.x,dir.z);
+        const min=Math.min(pos[a+1],pos[b+1],pos[c+1]),max=Math.max(pos[a+1],pos[b+1],pos[c+1]);
+        if(max<level+.16||min>limit)continue;
+        if(deck&&Math.max(pos[a+2],pos[b+2],pos[c+2])<39.6)continue;
+        if(!deck&&min<level+.49)tri(base,a,b,c,0,0);
+        tri(sun,a,b,c,slope.x,slope.z);
+      }
     }
+    sun.restore();
   }
   const rgba=new Uint8Array(w*h*4);
   for(const [channel,src,blur] of [[0,base,.145],[1,base,1.25],[2,sun,.09]]){

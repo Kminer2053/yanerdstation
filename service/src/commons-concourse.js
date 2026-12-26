@@ -24,7 +24,7 @@ void main(){
   if(inMirror&&world.y<level-.04)discard;
   vec3 v=normalize(cameraPosition-world);
   vec3 r=reflect(-v,n);
-  vec3 key=normalize(sunVector);
+  vec3 key=lightDirection(world);
   float f=pow(1.-clamp(dot(v,n),0.,1.),3.);
   float sun=beam(world,.12)*max(0.,dot(n,key));
   float high=smoothstep(10.,20.,world.y);
@@ -327,7 +327,7 @@ export function createConcourse(scene,{shells,customWorld,screens,signs,shared})
   const group=new T.Group();
   group.name='commons-concourse';
   const material=new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,
-    uniforms:{sunVector:shared.sunVector,night:shared.night,sunset:shared.sunset,
+    uniforms:{sunVector:shared.sunVector,passage:shared.passage,night:shared.night,sunset:shared.sunset,
       inMirror:shared.inMirror,level:shared.level,screenLight:shared.screenLight}});
   const profiles=main.build(material,'concourse:profiles'),fittings=detail.build(material,'concourse:fittings');
   group.add(profiles,fittings);

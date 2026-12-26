@@ -1,6 +1,7 @@
 import {createWalkCamera} from './commons-walk-camera.js';
 import {createCommonsQuality} from './commons-render-quality.js';
 import {travelLighting} from './commons-environment.js';
+import {createHorizon} from './commons-horizon.js';
 import {createFittingLens} from './commons-fitting.js';
 import {createEntryPortrait} from './commons-welcome.js';
 import {createLight} from './station-light.js';
@@ -48,7 +49,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const blend=blendCanvas.getContext('2d'),skyMap=new T.CanvasTexture(blendCanvas);
  skyMap.colorSpace=T.SRGBColorSpace;
  let skyWarmth=-1;
- const sky=new T.Mesh(new T.SphereGeometry(1000,24,12),new T.MeshBasicMaterial({map:skyMap,side:T.BackSide,depthWrite:false,fog:false,toneMapped:false}));scene.add(sky);
+ const horizon=createHorizon(skyMap);scene.add(horizon.sky);
  const floorTexture=pattern(),floor=new T.Mesh(new T.PlaneGeometry(hall.extent[2]-hall.extent[0]+15,hall.extent[3]-hall.extent[1]+15),new T.MeshStandardMaterial({map:floorTexture,roughness:.92,color:'#dce0d5'}));floor.rotation.x=-Math.PI/2;floor.position.set((hall.extent[0]+hall.extent[2])/2,-.025,(hall.extent[1]+hall.extent[3])/2);floorTexture.repeat.set((hall.extent[2]-hall.extent[0]+15)/3.6,(hall.extent[3]-hall.extent[1]+15)/3.6);scene.add(floor);
  const ceilingPositions=hall.ceilings.flat(2),ceilingUV=hall.ceilings.flatMap(t=>t.flatMap(p=>[p[0]/6,p[2]/6]));
  const roof=new T.Mesh(geometry(ceilingPositions,ceilingUV),new T.MeshBasicMaterial({map:pattern(true),side:T.DoubleSide,color:'#f6f7ed',toneMapped:false}));scene.add(roof);
@@ -85,7 +86,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const signs=await createTicketSigns(scene);
  let scenery=false;
  const options={quality:'auto',period:'auto',crowd:true,first:false};
- const skyDay=new T.Color(0xffffff),skyNight=new T.Color(0x152747);
+ const skyTint=new T.Color(),skyDay=new T.Color(0xffffff),skyNight=new T.Color(0x152747);
  let lighting,minute=-1;
  function updateLighting(force=false){
    const now=Date.now(),stamp=Math.floor(now/60000);
@@ -99,7 +100,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
        if(skyWarmth){blend.globalAlpha=skyWarmth;blend.drawImage(eveningSky,0,0)}
        skyMap.needsUpdate=true;
      }
-     sky.material.color.copy(skyDay).lerp(skyNight,lighting.darkness);
+     horizon.update(lighting,skyTint.copy(skyDay).lerp(skyNight,lighting.darkness));
      dirty=true;
    }
  }
@@ -109,6 +110,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  renderer.info.autoReset=false;
  function draw(time,self,photo=false){
    renderer.info.reset();
+   horizon.view(overview,quality.low);
    const guides=(scenery||fitting)?scene.children.filter(o=>o.visible&&(o.name==='walking-route'||o.name.startsWith('commons-connection-'))):[];
    for(const guide of guides)guide.visible=false;
    try{
@@ -288,6 +290,6 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    return positions;
   },
   invalidate(){dirty=true;},
-  dispose(){disposed=true;document.removeEventListener('visibilitychange',resume);fitting?.dispose();entry?.dispose();observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();},
+  dispose(){disposed=true;skyMap.dispose();document.removeEventListener('visibilitychange',resume);fitting?.dispose();entry?.dispose();observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();},
  };
 }

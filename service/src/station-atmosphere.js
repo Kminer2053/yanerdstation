@@ -6,11 +6,12 @@ import {daylight} from './station-materials.js';
 export function shadows(renderer,people,shared,actors){
   const scene=new T.Scene(),cam=new T.Camera();
   const mat=new T.ShaderMaterial({
-    uniforms:{sunVector:shared.sunVector,level:shared.level,shadowCenter:shared.shadowCenter},
-    vertexShader:`uniform vec2 shadowCenter;uniform vec3 sunVector;uniform float level;attribute float crowdVisibility;
+    uniforms:{sunVector:shared.sunVector,passage:shared.passage,level:shared.level,shadowCenter:shared.shadowCenter},
+    vertexShader:`uniform vec2 shadowCenter;uniform vec3 sunVector;uniform vec3 passage;uniform float level;attribute float crowdVisibility;
       void main(){
         vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
-        vec2 uv=(p.xz-sunVector.xz*(p.y-level)-shadowCenter)/40.+.5;
+        vec2 slope=p.z>39.6?passage.xz:sunVector.xz;
+        vec2 uv=(p.xz-slope*(p.y-level)-shadowCenter)/40.+.5;
         if(crowdVisibility<.42||abs(instanceMatrix[3].y-level)>2.75)uv=vec2(-2.);
         gl_Position=vec4(uv*2.-1.,0.,1.);
       }`,
@@ -77,7 +78,7 @@ export function atmosphere(scene,shared){
   const time={value:0},height={value:960};
   function points(array,dust){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(array,3));
-    const mat=new T.ShaderMaterial({uniforms:{time,height,night:shared.night,sunset:shared.sunset,sunVector:shared.sunVector},
+    const mat=new T.ShaderMaterial({uniforms:{time,height,night:shared.night,sunset:shared.sunset,sunVector:shared.sunVector,passage:shared.passage},
       vertexShader:daylight+`
         uniform float time;
         uniform float height;
@@ -102,6 +103,7 @@ export function atmosphere(scene,shared){
   points(lights,false);
   const dust=[];let seed=317;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   for(let i=0;i<2250;i++)dust.push(rand()*56,rand()*11,rand()*30);
+  for(let i=0;i<430;i++)dust.push(rand()*62-34,rand()*8,rand()*11+56);
   const mote=points(dust,true);
   return {group,update(t,h,low){time.value=t;height.value=h;mote.visible=!low&&shared.night.value<.995;},
     dispose(){group.removeFromParent();for(const m of group.children){m.geometry.dispose();m.material.dispose()}}};
