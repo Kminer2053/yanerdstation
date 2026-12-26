@@ -78,7 +78,7 @@ try{
       // Never let the preview invoke existing management, catalogue, session or remote-source APIs.
       if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/__')){
         response.writeHead(404,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
-        response.end(JSON.stringify({error:'이 미리보기는 공유방 시험 API만 제공합니다.'}));
+        response.end(JSON.stringify({error:'이 미리보기는 공용 서울역 시험 API만 제공합니다.'}));
         return;
       }
       vite.middlewares(request,response,()=>{response.writeHead(404).end('미리보기 파일을 찾을 수 없습니다.');});
@@ -90,7 +90,7 @@ try{
   });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,resolve);});
   console.log(`경량 서울역 미리보기: http://${host}:${port}/commons/`);
-  console.log('공유방은 이 프로세스의 메모리 SQLite만 사용합니다. 종료하면 시험 접속 정보가 사라집니다.');
+  console.log('공용 서울역은 이 프로세스의 메모리 SQLite만 사용합니다. 종료하면 시험 접속 정보가 사라집니다.');
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{close().then(()=>process.exit(0),error=>{console.error('미리보기 종료 실패:',error.message);process.exit(1);});});
 }catch(error){
   await close();

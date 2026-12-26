@@ -2,59 +2,168 @@
 .character-card.tailored::after{content:"✦";position:absolute;top:5px;left:8px;color:#997033;font-size:13px}
 #commons .dress-link, #traveller-dialog .dress-link{font-size:12px;font-weight:700;color:#184239;padding:7px 11px;border:1px solid #c0cebd;border-radius:20px;background:#e2ebdf;line-height:1.3;white-space:nowrap}
 #traveller-dialog .dress-link{margin:16px auto 10px;display:block}
-#wardrobe{width:min(780px,calc(100% - 24px));max-width:none;max-height:94dvh;padding:24px;border:1px solid #fff;background:#faf8f1;box-shadow:0 24px 90px #0f231c40;color:#1d3d32;border-radius:25px;overflow:auto;overscroll-behavior:contain;text-align:left}
-#wardrobe[open]{display:flex;flex-direction:column;gap:18px}
-#wardrobe::backdrop{background:#0c211e88;backdrop-filter:blur(6px)}
-#wardrobe :where(button,select){font:inherit;color:inherit;cursor:pointer}
-#wardrobe header,#wardrobe footer,#dress-tabs,.turn{display:flex;align-items:center;justify-content:space-between}
-#wardrobe header h2{margin:4px 0 0;font:700 24px/1.25 system-ui;letter-spacing:-.055em}
-#wardrobe header .eyebrow{font-size:10px;letter-spacing:.19em}
-#wardrobe #dress-x{font-size:23px;background:#edece4;border:none;border-radius:50%;width:40px;height:40px;padding:0}
-#wardrobe .fitting{display:grid;grid-template-columns:36% 1fr;gap:24px;min-height:0}
-#wardrobe .portrait{display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:16px 10px;background:linear-gradient(151deg,#e4e9d7,#c3d6c9);border-radius:16px;overflow:hidden}
-#dress-base{border:0;background:#fff9;border-radius:16px;padding:7px 12px;max-width:100%;font-size:13px!important}
-#mannequin{touch-action:none;cursor:grab;min-height:0;width:100%;flex:1;display:grid;place-content:center;position:relative}
-#mannequin::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 32% 3% at 50% 93%,#4b655037,transparent)}
-#mannequin canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-#wardrobe .turn{gap:2px;border-radius:22px;background:#fff9}
-#wardrobe .turn button{width:40px;height:36px;background:none;border:0;padding:0;font-size:20px}
-#wardrobe .turn #turn-front{font-size:12px}
-#wardrobe .pickers{min-width:0;min-height:0;display:flex;flex-direction:column}
-#dress-tabs{padding:4px;gap:2px;background:#ecece2;border-radius:12px}
-#wardrobe #dress-tabs button{padding:9px;flex:1;background:transparent;border:0;border-radius:9px;font-weight:650;font-size:14px}
-#wardrobe #dress-tabs [aria-pressed=true],#wardrobe fieldset button[aria-pressed=true]:not(.dye){background:#1e4236;color:#fff}
-#dress-picks{height:min(47dvh,398px);overflow:auto;overscroll-behavior:contain;padding:4px 4px 12px 1px;scrollbar-width:thin}
-#wardrobe fieldset{border:0;min-width:0;padding:0;margin:12px 0 0}
-#wardrobe legend{padding:0;font-size:12px;font-weight:650;color:#506258;margin:0 0 6px}
-#wardrobe fieldset div{display:flex;gap:5px 4px;flex-wrap:wrap}
-#wardrobe fieldset button{border:1px solid #d8ddcf;font-size:12px;background:#fffefa;padding:8px 11px;line-height:1.25;border-radius:10px;min-height:34px}
-#wardrobe fieldset .dye{padding:0;width:28px;height:28px;min-height:0;border-radius:50%;border:2px solid transparent;background:var(--dye) padding-box;box-shadow:inset 0 0 0 1px #1e423617}
-#wardrobe fieldset .dye[aria-pressed=true]{border-color:#1e4236}
-#wardrobe .dye[aria-pressed=true]::after{content:"✓";color:var(--check);font-weight:bold}
-#wardrobe footer{padding-top:16px;border-top:1px solid #dce2d6;gap:14px}
-#wardrobe #dress-save{background:#1e4236;color:white;font-size:14px;border-radius:14px;padding:14px 24px;display:flex;gap:20px;align-items:center;justify-content:center;width:auto;margin:0}
-#wardrobe #dress-reset{background:none;border:none;font-size:13px;padding:10px}
-@media(max-width:660px){
- #wardrobe{padding:16px;height:min(750px,94dvh);border-radius:19px}
- #wardrobe[open]{gap:12px}
- #wardrobe header h2{font-size:20px}
- #wardrobe .fitting{grid-template-columns:1fr;grid-template-rows:minmax(150px,32dvh) minmax(120px,1fr);gap:12px;flex:1}
- #wardrobe .portrait{position:relative;padding:0}
- #mannequin{height:100%}
- #wardrobe .portrait .turn{position:absolute;bottom:10px;right:8px;flex-direction:column}
- #dress-base{position:absolute;top:10px;left:8px;z-index:1;font-size:11px!important;padding:8px 5px;max-width:32%}
- #dress-picks{height:auto;flex:1}
- #wardrobe fieldset button{min-height:38px}
- #wardrobe fieldset .dye{width:35px;height:35px}
- #wardrobe footer{padding-top:9px}
- #wardrobe #dress-save{flex:1}
+
+/* Keep the station visible around the wardrobe. The two dialogs can be
+   stacked when changing the traveller in the middle of a trip. */
+body:has(#wardrobe[open]) #commons > :not(#scene),
+body:has(#wardrobe[open]) #traveller-dialog{visibility:hidden}
+body:has(#wardrobe[open]) #commons::before{display:none}
+body:has(#wardrobe[open]) #traveller-dialog::backdrop,
+#wardrobe::backdrop{background:transparent;backdrop-filter:none}
+#wardrobe{
+ --sun:#ffd065;--ink:#10263c;--paper:#fff9eb;--line:#e4f1ff36;
+ --edge:clamp(14px,3vw,60px);--gap:clamp(10px,1.9dvh,20px);--unit:clamp(4px,1.4vw,9px);
+ inset:0;width:100%;height:100dvh;max-width:none;max-height:none;border:0;margin:0;
+ padding:max(env(safe-area-inset-top),var(--edge)) max(env(safe-area-inset-right),var(--edge))
+  max(env(safe-area-inset-bottom),var(--edge)) max(env(safe-area-inset-left),var(--edge));
+ border-radius:0;overflow:hidden;overscroll-behavior:contain;box-shadow:none;
+ color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+ letter-spacing:-.035em;background:linear-gradient(180deg,#031329a6,transparent 22%,transparent 75%,#03142977);
+}
+#wardrobe[open]{display:grid;grid-template-columns:minmax(0,1fr) clamp(410px,41vw,570px);gap:var(--edge)}
+#wardrobe :is(button,select){
+ min-width:0;min-height:0;letter-spacing:inherit;color:inherit;cursor:pointer;white-space:nowrap;
+ font-family:inherit;font-size:14px;font-weight:650;line-height:1.2;
+ transition:background .15s,box-shadow .15s,transform .15s;color-scheme:dark;
+}
+#wardrobe :focus-visible{outline:3px solid #ffefac;outline-offset:1px}
+#wardrobe :is(header,.turn,.turn div,h2,footer),#dress-focus,#dress-tabs,#dress-fields,#dress-picks fieldset div{
+ display:flex;align-items:center
+}
+#wardrobe .portrait{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+#wardrobe header,#wardrobe .turn{gap:10px}
+#wardrobe header h2{margin:0 auto 0 0;gap:8px;color:var(--paper);font-size:clamp(18px,2.2vw,34px);font-weight:820;letter-spacing:-.055em;white-space:nowrap;text-shadow:0 2px 14px #051728,0 2px 3px #0517289e}
+#wardrobe :is(header,.turn) svg{width:1.28em;height:1.28em;stroke:var(--sun);stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#dress-base,#dress-x,#wardrobe .turn div,#dress-focus{
+ color:var(--paper);border:1px solid #fafaff60;background:#091f38da;backdrop-filter:blur(10px);
+ border-radius:100px;box-shadow:0 3px 14px #0b203345
+}
+#dress-base{padding:0 12px;height:43px;max-width:44%}
+#wardrobe #dress-x{width:44px;height:44px;padding:0;flex:none;font-size:25px;font-weight:400}
+#mannequin{cursor:grab;touch-action:none;min-height:0}
+#mannequin:active{cursor:grabbing}
+#wardrobe .turn{justify-content:center}
+#wardrobe .turn button{padding:0 11px;height:42px;border-radius:40px}
+#wardrobe .turn div button{border:none;background:transparent}
+#wardrobe .turn :is(#turn-right,#turn-left){font:500 24px/1 system-ui;width:46px;color:var(--sun)}
+#wardrobe #dress-focus{gap:6px;padding:0 16px;height:44px}
+#wardrobe .pickers{
+ min-width:0;min-height:0;align-self:center;
+ padding:clamp(16px,1.9vw,25px);display:grid;gap:var(--gap);
+ background:radial-gradient(ellipse at 0 0,#2d648a7a,transparent 60%),
+ radial-gradient(ellipse at 98% 110%,#16665d63,transparent 55%),linear-gradient(140deg,#0e2d48f7,#091b31ef 73%);
+ border-radius:30px;border:1px solid #f5fbff5c;backdrop-filter:blur(18px) saturate(1.24);
+ box-shadow:inset 0 1px 1px #fff2,0 14px 45px #05142f59;
+}
+#dress-tabs{padding:4px;background:#06172899;border-radius:16px;box-shadow:0 1px 1px #e6f6ff26,inset 0 1px 3px #0006;gap:4px}
+#wardrobe #dress-tabs button{
+ height:45px;flex:1;border:0;border-radius:12px;padding:0;color:#d6e6f5;font-size:16px;font-weight:750;
+ background:transparent;position:relative;
+}
+#wardrobe #dress-tabs [aria-pressed=true]{
+ color:var(--ink);background:linear-gradient(150deg,#fff1ad 0%,#ffcf60 62%,#ffb442);
+ box-shadow:0 2px 5px #010c2880,inset 0 1px 0 #fffbcc;
+}
+#dress-fields{gap:var(--unit)}
+#wardrobe #dress-fields button,#wardrobe .styles button{
+ position:relative;flex:1;display:grid;justify-items:center;align-content:center;gap:6px;
+ background:linear-gradient(160deg,#c4edff15,#86b9e207);border:1px solid #cce7ff21;border-radius:15px;
+ height:78px;padding:0;font-size:13px;color:#e5edf5;
+}
+#dress-fields svg{height:32px;width:32px}
+#wardrobe #dress-fields button[aria-pressed=true]{
+ background:linear-gradient(155deg,#3d7b91,#224969);border-color:#8ae6ef;color:#f5ffff;box-shadow:inset 0 0 0 .5px #9eeefa;
+}
+#dress-fields button[aria-pressed=true]::after{
+ content:'';position:absolute;bottom:-8px;left:50%;width:9px;height:9px;background:#98eef0;transform:translate(-50%,-2px) rotate(45deg);clip-path:polygon(0 100%,100% 0,100% 100%)
+}
+#dress-picks fieldset{margin:0;min-width:0;padding:0;border:0}
+#dress-picks legend{padding:0;color:#ffe2a0;text-align:left;font-size:14px;font-weight:720;line-height:20px}
+#dress-picks fieldset div{height:111px;gap:var(--unit);margin-top:4px}
+#wardrobe .styles button{
+ border-radius:14px;max-width:115px;height:96px;
+ background:linear-gradient(145deg,#44688766,#17344c88);border-color:#a0c3db54;
+}
+#wardrobe .styles svg{width:min(50px,90%);height:50px;filter:drop-shadow(0 3px 2px #06132168)}
+#wardrobe .styles [aria-pressed=true]{
+ color:#ffdf98;background:linear-gradient(152deg,#95602f80,#42333088);border-color:var(--sun);box-shadow:inset 0 0 0 1px var(--sun);
+}
+#wardrobe .styles [aria-pressed=true]::after{
+ content:'✓';font:900 11px/18px system-ui;background:var(--sun);color:var(--ink);width:18px;height:18px;border-radius:50%;
+ position:absolute;top:-5px;right:-3px;box-shadow:0 1px 4px #01172d55
+}
+#dress-picks .palette div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-content:center;row-gap:3px}
+#wardrobe fieldset .dye{
+ position:relative;width:100%;height:48px;padding:0;border:none;display:grid;place-items:center;background:transparent;
+}
+#wardrobe .dye::before,#wardrobe .dye::after{content:'';grid-area:1/1}
+#wardrobe .dye::before{
+ width:min(88%,39px);aspect-ratio:1;background:linear-gradient(147deg,#ffffff38,transparent 52%,#111c3230),var(--dye);
+ box-shadow:inset 0 1px 2px #ffffff75,inset 0 -3px 2px #00142920,0 0 0 1px #ffffff55,0 3px 6px #020e2366;
+ border-radius:50%
+}
+#wardrobe .dye[aria-pressed=true]::before{outline:2px solid var(--sun);outline-offset:2px}
+#wardrobe .dye[aria-pressed=true]::after{content:'✓';color:var(--check);font:900 16px/1 system-ui;z-index:1}
+#wardrobe footer{border-top:1px dashed #d1edff4a;padding-top:var(--gap);gap:12px}
+#wardrobe #dress-reset{padding:0 12px;height:46px;color:#e2edf8;background:transparent;border:0}
+#wardrobe #dress-save{
+ display:flex;align-items:center;justify-content:center;gap:12px;flex:1;padding:0;margin:0;border:0;height:52px;letter-spacing:-.035em;
+ background:linear-gradient(135deg,#ffe599,#ffcd58 64%,#ffb84e);color:var(--ink);border-radius:15px;
+ box-shadow:inset 0 1px 0 #fff7cb,inset 0 -3px 0 #ba792754,0 5px 16px #04132566;font-size:16px;font-weight:820
+}
+#dress-save span{font:900 13px/20px system-ui;width:20px;border-radius:50%;background:var(--ink);color:#ffd676}
+@media(hover:hover){
+ #wardrobe button:hover{transform:translateY(-2px);box-shadow:0 0 0 1px #fff6}
+}
+@media(max-width:795px) and (orientation:portrait),(max-aspect-ratio:4/5){
+ #wardrobe{--edge:clamp(10px,3vw,20px);--gap:clamp(10px,1.6dvh,16px)}
+ #wardrobe[open]{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+ #wardrobe .pickers{width:min(100%,560px);justify-self:center;padding:clamp(10px,3.4vw,20px);border-radius:24px}
+ #wardrobe header{gap:7px}
+ #wardrobe header h2{gap:5px;font-size:clamp(16px,4.9vw,24px)}
+ #wardrobe #dress-x{width:40px;height:40px}
+ #wardrobe #dress-base{height:40px;padding:0 9px;font-size:13px}
+ #wardrobe #dress-tabs button{height:37px;font-size:15px}
+ #wardrobe #dress-fields button,#wardrobe .styles button{height:65px;border-radius:12px;gap:4px;font-size:clamp(10px,3vw,13px)}
+ #dress-fields svg{height:28px;width:28px}
+ #dress-picks fieldset div{height:90px}
+ #wardrobe .styles button{height:78px}
+ #wardrobe .styles svg{height:38px;width:min(40px,95%)}
+ #wardrobe fieldset .dye{height:42px}
+ #wardrobe #dress-save{height:46px;font-size:15px}
+ #wardrobe #dress-reset{padding:0 8px;font-size:13px}
  .character-card .travel-portrait{width:63px}
 }
-@media(max-height:510px){
- #wardrobe .fitting{grid-template-columns:35% 1fr;grid-template-rows:minmax(182px,1fr)}
- #wardrobe[open]{padding:12px;gap:8px}
- #wardrobe header .eyebrow{display:none}
- #wardrobe .portrait{padding:0}
- #wardrobe .turn button{height:30px}
- #dress-picks{height:40dvh}
+@media(max-height:660px),(max-width:800px) and (orientation:landscape){
+ #wardrobe{--edge:9px;--gap:8px;--unit:4px}
+ #wardrobe .pickers{padding:10px;border-radius:18px}
+ #wardrobe #dress-tabs button{height:32px;font-size:14px}
+ #wardrobe #dress-fields button,#wardrobe .styles button{height:53px;gap:2px;font-size:11px;border-radius:10px}
+ #dress-fields svg{height:25px;width:25px}
+ #dress-picks legend{font-size:12px;line-height:17px}
+ #dress-picks fieldset div{height:78px;margin:0}
+ #wardrobe .styles button{height:66px}
+ #wardrobe .styles svg{height:33px;width:33px}
+ #wardrobe fieldset .dye{height:36px}
+ #wardrobe #dress-save,#wardrobe #dress-reset{height:40px}
+ #wardrobe header h2{font-size:16px}
+ #wardrobe :is(.turn button,#dress-focus,#dress-x,#dress-base){height:36px;font-size:12px}
+ #wardrobe #dress-x{width:36px;font-size:22px}
+ #wardrobe .turn :is(#turn-right,#turn-left){font-size:19px;width:36px}
+}
+@media(orientation:landscape) and (max-width:900px){
+ #wardrobe[open]{grid-template-columns:minmax(0,1fr) clamp(290px,49vw,410px)}
+}
+@media(orientation:landscape) and (max-width:740px){
+ #wardrobe header{gap:4px}
+ #wardrobe header h2{font-size:0}
+ #wardrobe header h2 svg{width:24px;height:24px}
+ #wardrobe #dress-base{max-width:64%;padding:0 6px}
+ #wardrobe .turn{gap:4px}
+ #wardrobe .turn button,#wardrobe #dress-focus{padding:0 6px}
+ #wardrobe #dress-focus svg{display:none}
+}
+@media(max-height:315px){
+ #wardrobe{overflow:auto}
+ #wardrobe[open]{grid-template-rows:284px}
 }

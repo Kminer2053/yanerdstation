@@ -6,9 +6,8 @@ import {createHash} from 'node:crypto';
 import hall from '../public/data/commons/hall.json' with {type:'json'};
 import architecture from '../public/data/commons/architecture.json' with {type:'json'};
 import custom from '../public/data/commons/custom.json' with {type:'json'};
-import {makeIndexes,walkIndex,validPoint,traversable,routeAcross,SPAWN,directedConnections,travelDuration} from '../src/commons-core.js';
+import {makeIndexes,walkIndex,validPoint,traversable,routeAcross,SPAWN} from '../src/commons-core.js';
 import {gamePlaces,emptyGame,cleanGame,gameView,nearGamePlace,validGameAction,applyGameAction,GAME_STAMPS,gameRoomVersion} from '../src/commons-game-core.js';
-import {AVATAR_IDS,DEFAULT_AVATAR_ID} from '../src/commons-avatar-styles.js';
 import {commonsApi} from '../server/commons.js';
 
 const sourceHash=()=>createHash('sha256').update(JSON.stringify({hall,architecture,custom})).digest('hex'),beforeSource=sourceHash(),indexes=makeIndexes(hall,architecture,custom),places=gamePlaces(hall,custom,indexes),place=id=>places.find(p=>p.id===id),person=p=>({floor:p.floor,x:p.point[0],z:p.point[2]}),action=(kind,target,frames)=>({requestId:crypto.randomUUID(),kind,target,...(frames!==undefined?{frames}:{})});
@@ -32,54 +31,82 @@ const sqlite=new DatabaseSync(':memory:');for(const name of readdirSync('drizzle
 const prepare=sql=>{let values=[];return {bind(...v){values=v;return this;},async first(){return sqlite.prepare(sql).get(...values)||null;},async all(){return {results:sqlite.prepare(sql).all(...values)};},run(){return {meta:sqlite.prepare(sql).run(...values)};}};};
 const DB={prepare,async batch(commands){sqlite.exec('BEGIN');try{const result=commands.map(c=>c.run());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
 let now=1793923200000;
-async function request(route,data,token,{origin='https://game.test',env={DB}}={}){return commonsApi(new Request('https://game.test/api/commons/'+route,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(data)}),env,now);}
-async function check(r,status=200){assert.equal(r.status,status,await r.clone().text());return r.json();}
-const row=member=>sqlite.prepare('SELECT * FROM commons_players WHERE id=?').get(member.id),stored=member=>JSON.parse(row(member).game_state);
-function seed(member,p){assert(validPoint(indexes[p.floor],p.point[0],p.point[2]));sqlite.prepare("UPDATE commons_players SET floor=?,x=?,z=?,transit='',moved_at=0 WHERE id=?").run(p.floor,p.point[0],p.point[2],member.id);}
-function payload(member,extra={}){const p=row(member);return {room:member.room,id:member.id,seq:p.seq+1,floor:p.floor,x:p.x,z:p.z,yaw:.2,pose:'idle',...extra};}
-async function sync(member,extra={},status=200){now+=1300;return check(await request('sync',payload(member,extra),member.token),status);}
-async function game(member,kind,target,frames,status=200){return sync(member,{game:action(kind,target,frames)},status);}
+const origin='https://game.test',version=gameRoomVersion(hall,architecture,custom);
+async function send(member,display,expected=200){
+ const headers={Origin:origin,'Content-Type':'application/json'};
+ if(member)headers.Authorization='Bearer '+member.token;
+ const message={action:member?'sync':'join',version,pose:'idle',yaw:0,color:0,character:'elder-woman',heldItem:'',
+   ...person(place('rail-block')),...(member?{id:member.id}:{}),...display};
+ const res=await commonsApi(new Request(origin+'/api/commons/lounge',{method:'POST',headers,body:JSON.stringify(message)}),{DB},now);
+ assert.equal(res.status,expected);
+ const data=await res.json();
+ assert(!('game' in data));
+ for(const peer of data.peers||[]){
+  for(const k of ['inventory','stamps','game_state','game','receipts','token','token_hash','photos'])assert(!(k in peer));
+ }
+ return data;
+}
+const stored=id=>JSON.parse(sqlite.prepare('SELECT game_state FROM commons_players WHERE id=?').get(id).game_state);
 const immutable={id:'unchanged',revision:17,saved:'synthetic',body:'{"approved":"preserve"}',operation:'original-operation'};
 sqlite.prepare('INSERT INTO workbench (id,revision,saved_at,body,operation_id) VALUES (?,?,?,?,?)').run(immutable.id,immutable.revision,immutable.saved,immutable.body,immutable.operation);
 try{
- const a=await check(await request('join',{color:0,character:'elder-woman'}),201);assert.equal(a.character,'elder-woman');assert.equal(a.version,gameRoomVersion(hall,architecture,custom));assert.deepEqual(a.game.inventory,[]);assert.equal(a.game.receipts,undefined);
- await check(await request('join',{room:a.room,color:1,character:'staff'}),400);
- const far=await game(a,'claim','rail-block',undefined,422);assert.equal(far.gameError,true);assert.equal(far.seq,1);assert.deepEqual(far.position,SPAWN);assert.deepEqual(far.game.inventory,[]);assert.equal(row(a).seq,1,'a rejected game action still acknowledges valid movement');
- const untouched=JSON.stringify(stored(a));now+=1300;await check(await request('sync',payload(a,{heldItem:'rail-block'}),a.token),400);await check(await request('sync',payload(a,{game:{...action('claim','rail-block'),inventory:['rail-block']}}),a.token),400);assert.equal(JSON.stringify(stored(a)),untouched);
- seed(a,place('rail-block'));const grant=action('claim','rail-block');now+=1300;const grantPayload=payload(a,{game:grant}),won=await check(await request('sync',grantPayload,a.token));assert.equal(won.game.heldItem,'rail-block');assert.equal(won.game.lastResult.awarded,true);
- const lostReply=await check(await request('sync',grantPayload,a.token),409);assert.equal(lostReply.seq,grantPayload.seq);assert.equal(lostReply.game.lastResult.requestId,grant.requestId);assert.equal(lostReply.game.receipts,undefined);
- const b=await check(await request('join',{room:a.room,color:1,character:'child-boy'}),201);assert.deepEqual(b.game.inventory,[],'another player cannot inherit the collector inventory');assert.equal(b.peers.find(p=>p.id===a.id).heldItem,'rail-block');assert.equal(b.peers.find(p=>p.id===a.id).character,'elder-woman');
- const at=row(a),node=hall.walk.pointIds.indexOf(place('rail-block').pointId),neighbor=hall.walk.edges[node].map(n=>hall.walk.points[n]).find(p=>traversable(indexes['2F'],[at.x,at.z],[p[0],p[2]]));assert(neighbor);const outside=await sync(a,{x:neighbor[0],z:neighbor[2]});assert.equal(outside.game.heldItem,'rail-block','leaving the shop retains the held item');
- const seen=await sync(b);assert.equal(seen.peers.find(p=>p.id===a.id).heldItem,'rail-block');for(const peer of seen.peers){for(const key of ['inventory','stamps','game_state','game','receipts','token','token_hash'])assert(!(key in peer));assert(AVATAR_IDS.includes(peer.character));}
- seed(a,place('rail-block'));now+=1300;const racePayload=payload(a,{game:action('claim','rail-block')}),beforeSeq=row(a).seq,receipts=stored(a).receipts.length;
- const racing=await Promise.all([request('sync',racePayload,a.token),request('sync',racePayload,a.token)]);assert.deepEqual(racing.map(r=>r.status).sort(),[200,409]);assert.equal(row(a).seq,beforeSeq+1);assert.equal(stored(a).receipts.length,receipts+1);assert.deepEqual(stored(a).inventory,['rail-block']);
- const conflict=await sync(a,{game:{...grant,kind:'equip',target:'rail-block'}},422);assert.equal(conflict.gameError,true);assert.match(conflict.error,/같은 요청/);
- seed(a,place('photo-hanjeongseon'));const han=await sync(a,{character:'adult-man',game:action('photo','photo-hanjeongseon',1)});assert(han.game.stamps.includes('photo-hanjeongseon'));assert.equal(han.character,'adult-man');
- seed(a,place('fourcuts'));const wrongFloor=await game(a,'photo','photo-stairs',1,422);assert(!wrongFloor.game.stamps.includes('photo-stairs'));assert.equal(wrongFloor.game.heldItem,'rail-block');
- // Use an actual registered stair path and retain the item during its animation.
- seed(a,place('photo-stairs'));const trip=await sync(a,{floor:'3F',x:stair.to.point[0],z:stair.to.point[2],move:{kind:'connection',id:stair.id},path:[]});assert(trip.travel);assert.equal(trip.game.heldItem,'rail-block');assert.deepEqual(trip.travel.path,stair.actualpath);
- const inFlight=await game(a,'photo','fourcuts',4,422);assert.equal(inFlight.gameError,true);assert.equal(inFlight.travel.id,stair.id);assert.equal(inFlight.game.heldItem,'rail-block');
- now+=travelDuration(stair.actualpath);await sync(a);seed(a,place('fourcuts'));await game(a,'photo','fourcuts',1,422);const four=await game(a,'photo','fourcuts',4);assert(four.game.stamps.includes('fourcuts'));
- seed(a,place('storyway-center'));const set=await game(a,'claim','storyway-center');assert.deepEqual(set.game.inventory,['rail-block','storyway-set']);assert.equal(set.game.heldItem,'storyway-set');
- const replayOld=await sync(a,{game:grant});assert.equal(replayOld.game.heldItem,'storyway-set');assert.equal(replayOld.game.lastResult.requestId,grant.requestId);await game(a,'equip','rail-block');
- seed(a,place('photo-stairs'));await game(a,'photo','photo-stairs',1);seed(a,place('staff-corridor'));const complete=await game(a,'greet','staff-corridor');assert.deepEqual([...complete.game.stamps].sort(),[...GAME_STAMPS].sort());assert.equal(complete.game.heldItem,'rail-block');
- const observer=await check(await request('join',{room:a.room,color:2}),201);assert.equal(observer.character,DEFAULT_AVATAR_ID);assert.equal(observer.peers.find(p=>p.id===a.id).heldItem,'rail-block');assert.equal(observer.peers.find(p=>p.id===a.id).character,'adult-man');assert.deepEqual(observer.game.inventory,[]);
- now+=1300;await check(await request('sync',{...payload(a),id:observer.id},a.token),401);await check(await request('sync',payload(a),a.token,{origin:'https://evil.test'}),403);await check(await request('sync',payload(a,{character:'staff'}),a.token),400);await check(await request('sync',payload(a,{npcRole:'staff'}),a.token),400);
+ // Passport actions are entirely local, including while peers reconnect.
+ const fresh=emptyGame(),rail=place('rail-block'),atShop=person(rail);
+ const grant=action('claim','rail-block');
+ const collect=(state,where)=>applyGameAction(state,grant,where,places,indexes);
+ for(const where of [person(place('fourcuts')),{...atShop,inTransit:true},{...atShop,travel:{}}]){
+  assert.throws(()=>collect(fresh,where),/가까이/);
+ }
+ assert.deepEqual(fresh,emptyGame());
+ const acquired=collect(fresh,atShop).state;
+ assert.deepEqual(collect(acquired,atShop).state,acquired,'a duplicate pickup is idempotent');
+ const persisted=cleanGame(JSON.stringify(acquired));
+ assert.deepEqual(persisted,acquired);
+ const off=applyGameAction(persisted,action('equip',''),atShop,places,indexes).state;
+ assert.throws(()=>applyGameAction(off,action('photo','photo-stairs',1),person(place('photo-stairs')),places,indexes),/철도블럭/);
+ const photo=action('photo','photo-stairs',1);
+ assert.throws(()=>applyGameAction(persisted,photo,person(place('fourcuts')),places,indexes),/가까이/);
+ const stairStamp=applyGameAction(persisted,photo,person(place('photo-stairs')),places,indexes).state;
+ assert.deepEqual(stairStamp.stamps,['rail-block','photo-stairs']);
+ assert.equal(stairStamp.heldItem,'rail-block');
+ assert.deepEqual(cleanGame(JSON.stringify(solo)),solo);
+ const damaged=cleanGame({...solo,heldItem:'fake',inventory:['fake','rail-block','rail-block'],stamps:['missing','briefing','briefing']});
+ assert.equal(damaged.heldItem,'');assert.deepEqual(damaged.inventory,['rail-block']);assert.deepEqual(damaged.stamps,['briefing']);
+
+ // Only what a neighboring player sees can reach the public station.
+ const traveler=await send(null,{heldItem:persisted.heldItem},201);
+ assert.deepEqual(stored(traveler.id),{heldItem:'rail-block'});
+ const observer=await send(null,{character:'child-boy'},201);
+ const visible=observer.peers.find(p=>p.id===traveler.id);
+ assert.equal(visible.character,'elder-woman');assert.equal(visible.heldItem,'rail-block');
+ assert.deepEqual(stored(observer.id),{heldItem:''});
+ now+=1450;
+ for(const patch of [{game:grant},{inventory:solo.inventory},{photos:['local']},{npcRole:'staff'},{character:'staff'}]){
+  await send(traveler,patch,400);
+ }
+ assert.deepEqual(stored(traveler.id),{heldItem:'rail-block'});
  const look=dressTraveler('adult-woman',{hat:3,scarf:2,glasses:2,carry:3,coat:7});
- const guest=await check(await request('join',{room:a.room,color:1,character:look}),201);
- assert.equal(guest.character,look);
- const remoteStyle=(await sync(observer)).peers.find(p=>p.id===guest.id);
- assert.equal(remoteStyle.character,look);
- assert.equal(avatarStyle(remoteStyle).hat,'beanie');
- assert.equal(avatarStyle(remoteStyle).backpack,true);
- const changed=dressTraveler('child-boy',{hat:2,carry:2});
- assert.equal((await sync(guest,{character:changed})).character,changed);
- assert.equal((await sync(observer)).peers.find(p=>p.id===guest.id).character,changed);
- await sync(guest,{character:'adult-woman~1fffffffffffffff'},400);
- await sync(guest,{character:look+'x'},400);
- const beforeExpiry=JSON.stringify(stored(a));sqlite.prepare('UPDATE commons_rooms SET expires_at=? WHERE id=?').run(now,a.room);await check(await request('sync',payload(a,{game:action('claim','rail-block')}),a.token),410);assert.equal(JSON.stringify(stored(a)),beforeExpiry);await check(await request('leave',{room:a.room,id:a.id},a.token));
- now+=5001;const idle=await check(await request('join',{color:0}),201);now+=20_000;await check(await request('sync',payload(idle,{game:action('claim','rail-block')}),idle.token),410);assert.equal(row(idle).seq,0);
- now+=5001;const old=await check(await request('join',{color:0}),201);sqlite.prepare("UPDATE commons_rooms SET scene_version='old-protocol' WHERE id=?").run(old.room);now+=1300;await check(await request('sync',payload(old),old.token),409);await check(await request('join',{room:old.room,color:1}),409);
- assert.deepEqual({...sqlite.prepare('SELECT * FROM workbench').get()},{id:immutable.id,revision:immutable.revision,saved_at:immutable.saved,body:immutable.body,operation_id:immutable.operation});assert.equal(sourceHash(),beforeSource);
- console.log('게임: 근거 있는 8개 장소/도달 경로·벽/층/이동중 검증·솔로 전 미션·서버 보상/소지품·원격 캐릭터/휴대·재시도/중복경합·4컷 장수·초대방/만료·원본/업무 데이터 보존 통과');
+ const neighbor=hall.walk.edges[rail.node].map(n=>hall.walk.points[n]).find(p=>traversable(indexes['2F'],[atShop.x,atShop.z],[p[0],p[2]]));
+ assert(neighbor);
+ await send(traveler,{x:neighbor[0],z:neighbor[2],character:look,heldItem:persisted.heldItem});
+ const seen=await send(observer,{character:'child-boy'});
+ const dressed=seen.peers.find(p=>p.id===traveler.id);
+ assert.equal(dressed.heldItem,'rail-block');assert.equal(dressed.character,look);
+ assert.equal(avatarStyle(dressed).hat,'beanie');assert.equal(avatarStyle(dressed).backpack,true);
+ now+=1450;
+ await send(traveler,{character:look+'x'},400);
+ const next=dressTraveler('child-boy',{hat:2,carry:2});
+ await send(traveler,{character:next,heldItem:solo.heldItem});
+ const changed=(await send(observer,{})).peers.find(p=>p.id===traveler.id);
+ assert.equal(changed.character,next);assert.equal(changed.heldItem,'storyway-set');
+ const saved=JSON.stringify(solo);
+ now+=20_000;await send(traveler,{},410);
+ const returned=await send(null,{character:next,heldItem:cleanGame(saved).heldItem},201);
+ assert.notEqual(returned.id,traveler.id);
+ assert.deepEqual(stored(returned.id),{heldItem:'storyway-set'});
+ assert.deepEqual(cleanGame(saved).stamps,solo.stamps);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM audit').get().n,0);
+ assert.deepEqual({...sqlite.prepare('SELECT * FROM workbench').get()},{id:immutable.id,revision:immutable.revision,saved_at:immutable.saved,body:immutable.body,operation_id:immutable.operation});
+ assert.equal(sourceHash(),beforeSource);
+ console.log('서울역 8개 장소·6개 미션·층과 벽·사진 조건·여권 복원·소품 및 아바타 공유·업무 데이터 보존 검증 완료');
 }finally{sqlite.close();}

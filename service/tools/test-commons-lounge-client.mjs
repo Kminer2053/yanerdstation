@@ -57,13 +57,13 @@ async function enter(test,peers=[],id='first'){
 try{
  const t=fixture();
  const {me,client,step,events}=t;
- step(6200);quiet();assert(!client.active);
+ client.online();step(6200);quiet();assert(!client.active&&!client.connected);
  client.join();client.join();step(6200);
- assert.deepEqual(events,[['joining',0]]);
+ assert.deepEqual(events,[['joining',0]]);assert(!client.connected);
  const start=expectAction('join');quiet();
  assert.equal(start.body.heldItem,'');
  await respond(start,ok('first',[],true),201);
- assert.deepEqual(client.peers(),[]);
+ assert.deepEqual(client.peers(),[]);assert(client.connected);
  assert.deepEqual(events.at(-1),['joined',1]);
  // Walking alone keeps the low-rate heartbeat. A second person becomes
  // visible on the next poll, with the local participant filtered out.
@@ -74,7 +74,7 @@ try{
  assert.equal(ping.body.x,me.x);
  step(1600);quiet(); // no second in-flight request
  await respond(ping,ok('first',[friend]));
- assert.deepEqual(client.peers(),[{...friend,publicGuest:true,receivedAt:t.at()}]);
+ assert.deepEqual(client.peers(),[{...friend,receivedAt:t.at()}]);
  assert.deepEqual(events.at(-1),['joined',2]);
  step(1300);quiet();step(200);
  await respond(expectAction('sync','first'),ok('first',[{...friend,x:11}]));
@@ -113,7 +113,7 @@ try{
    [201,{...ok('first',[],true),version:'other'}],[201,{...ok('first',[],true),peers:null}]]){
   const f=fixture(),initial=structuredClone(f.me);
   f.client.join();await respond(expectAction('join'),data,status);
-  assert(!f.client.active);assert.deepEqual(f.client.peers(),[]);assert.equal(f.notices.length,1);
+  assert(!f.client.active&&!f.client.connected);assert(!f.notices[0].includes('혼자'));assert.deepEqual(f.client.peers(),[]);assert.equal(f.notices.length,1);
   assert.deepEqual(f.events.at(-1),['off',0]);assert.deepEqual(f.me,initial);
   if(status===201&&data.token)expectAction('leave','first');
   f.step(6200);quiet();
@@ -131,10 +131,11 @@ try{
  timeout.client.leave();expectAction('leave','back');
 
  const full=fixture();full.client.join();await respond(expectAction('join'),{},429);
- assert.deepEqual(full.events.at(-1),['waiting',0]);
+ assert.deepEqual(full.events.at(-1),['waiting',0]);assert(!full.client.connected);
+ full.client.online(); // a connectivity event must not bypass a capacity wait
  full.step(9999);quiet();full.step(1);
  await respond(expectAction('join'),ok('seat',[],true),201);
- assert.deepEqual(full.events.at(-1),['joined',1]);
+ assert.deepEqual(full.events.at(-1),['joined',1]);assert(full.client.connected);
  full.client.leave();expectAction('leave','seat');
  full.client.join();await respond(expectAction('join'),{},429);
  full.client.leave();full.step(120_000);quiet();
@@ -155,7 +156,10 @@ try{
  const failure=fixture();await enter(failure,[friend]);failure.step(6200);
  expectAction('sync','first').reject(Error('offline'));await flush();
  assert.deepEqual(failure.events.at(-1),['reconnecting',0]);assert.deepEqual(failure.client.peers(),[]);
- failure.step(3000);await respond(expectAction('sync','first'),ok('first',[friend]));
+ assert(!failure.client.connected);
+ failure.client.online();failure.step(1,true);quiet();
+ failure.step(1);await respond(expectAction('sync','first'),ok('first',[friend]));
+ assert(failure.client.connected);
  assert.deepEqual(failure.events.at(-1),['joined',2]);
  assert.deepEqual(failure.me.game.stamps,['briefing']);
  failure.step(6200);await respond(expectAction('sync','first'),{},503);
@@ -175,7 +179,7 @@ try{
  assert.equal(race.notices.length,0);
  race.client.leave();expectAction('leave','last');quiet();
  assert.equal(alarms.size,0);
- console.log('PASS: public count, timeout, idle and moving cadence, visible retries, full station, hidden-tab rejoin, solo cancellation, display-only payloads, late response isolation.');
+ console.log('PASS: public count, timeout, idle and moving cadence, visible retries, full station, hidden-tab rejoin, tab closure, display-only payloads, late response isolation.');
 }finally{
  Object.assign(globalThis,original);
 }

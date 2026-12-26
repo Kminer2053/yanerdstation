@@ -1,19 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {DatabaseSync} from 'node:sqlite';
 import {build} from 'esbuild';
-import {mkdtempSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import path from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import hall from '../public/data/commons/hall.json' with {type:'json'};
 import architecture from '../public/data/commons/architecture.json' with {type:'json'};
 import custom from '../public/data/commons/custom.json' with {type:'json'};
 import {TRAIN_MATES,TRAIN_MATES_WEST_ENTRANCE} from '../app/seoul-train-mates.js';
-import {SPAWN,walkIndex,makeIndexes,validPoint,groundAt,traversable,slide,pathTo,nearestCell,relocationNode,routeAcross,directedConnections} from '../src/commons-core.js';
-import {gameRoomVersion} from '../src/commons-game-core.js';
+import {SPAWN,walkIndex,makeIndexes,validPoint,groundAt,traversable,slide,pathTo,nearestCell,relocationNode,routeAcross,directedConnections,travelDuration,sampleTravel} from '../src/commons-core.js';
 const baseIndexes=Object.fromEntries(['2F','3F'].map(floor=>[floor,walkIndex(hall.walk,[],floor)])),indexes=makeIndexes(hall,architecture,custom),baseIndex=baseIndexes['2F'],ix=indexes['2F'];assert(validPoint(baseIndex,0,0));assert.equal(hall.walk.points.length,3762);assert.equal(hall.facades.length,59);assert.equal(hall.facilities.length,61);assert(!JSON.stringify(hall).includes('sales_krw'));
 assert(fs.statSync('public/data/commons/hall-atlas.webp').size<1_000_000);assert(fs.statSync('public/data/commons/hall.json').size<1_000_000);
 assert.equal(hall.walk.floors.filter(f=>f==='2F').length,3137);assert.equal(hall.walk.floors.filter(f=>f==='3F').length,625);assert.equal(new Set(hall.walk.pointIds).size,hall.walk.points.length);assert.equal(new Set(hall.facilities.map(f=>f.id)).size,61);
@@ -106,95 +100,14 @@ assert(barrierCrossing,'observed geometry blocks travel through intermediate wal
 const sourceGeometryIndexes=makeIndexes(hall,architecture),additionalCollisionCases=[];
 const upperBarrierCrossing=findBarrierCrossing(indexes['3F'],baseIndexes['3F'],architecture.barriersByFloor['3F']);assert(upperBarrierCrossing,'upper-floor source geometry has its own collision slice');additionalCollisionCases.push({floor:'3F',kind:'upper source geometry',...upperBarrierCrossing});
 for(const floor of ['2F','3F']){const crossing=findBarrierCrossing(indexes[floor],sourceGeometryIndexes[floor],custom.barriersByFloor[floor]);assert(crossing,'new '+floor+' structures add collisions beyond the original geometry');additionalCollisionCases.push({floor,kind:'approved custom structures',...crossing});}
-const dir=mkdtempSync(path.join(tmpdir(),'commons-test-'));await build({entryPoints:['server/commons.js'],outfile:path.join(dir,'api.mjs'),bundle:true,format:'esm',platform:'node',logLevel:'silent'});const {commonsApi}=await import(pathToFileURL(path.join(dir,'api.mjs')));
-const sqlite=new DatabaseSync(':memory:');for(const f of fs.readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())sqlite.exec(fs.readFileSync('drizzle/'+f,'utf8'));
-const prepare=sql=>{let args=[];return {bind(...a){args=a;return this},async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return {results:sqlite.prepare(sql).all(...args)}},run(){return {meta:sqlite.prepare(sql).run(...args)}}}};
-const DB={prepare,async batch(items){sqlite.exec('BEGIN');try{const results=items.map(item=>item.run());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
-let now=1793520000000;
-async function call(action,data,token,extra={}){const req=new Request('https://station.test/api/commons/'+action,{method:'POST',headers:{Origin:'https://station.test','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...extra},body:JSON.stringify(data)});return commonsApi(req,{DB},now);}
-const peerFields=['id','floor','x','y','z','yaw','pose','color','character','heldItem','seenAt'].sort();
-function assertPrivateSnapshot(peers,tokens=[]){
- for(const peer of peers){
-  assert.deepEqual(Object.keys(peer).filter(key=>key!=='travel').sort(),peerFields,'snapshots expose only display state');
-  assert(['2F','3F'].includes(peer.floor));assert.equal(peer.y,groundAt(indexes[peer.floor],peer.x,peer.z),'snapshot heights come from the registered walk surface');
-  if(peer.travel){assert.deepEqual(Object.keys(peer.travel).sort(),['durationMs','elapsedMs','id','path']);assert(peer.travel.durationMs>=2500&&peer.travel.durationMs<=9000);assert(peer.travel.elapsedMs>=0&&peer.travel.elapsedMs<=peer.travel.durationMs);assert(directedConnections(hall).some(c=>c.id===peer.travel.id&&JSON.stringify(c.actualpath)===JSON.stringify(peer.travel.path)),'travel animation follows an approved original path');}
-  for(const field of ['token','token_hash','room_id','joined_at','seq','transit','moved_at'])assert.equal(field in peer,false,'credential/internal field '+field+' must not be public');
- }
- for(const token of tokens)assert(!JSON.stringify(peers).includes(token),'raw bearer token must not appear in peers');
+
+// Collision and travel decisions belong to local navigation. The public
+// station receives display positions only, never breadcrumbs or game actions.
+for(const {floor,from,to,kind} of [{floor:'2F',kind:'source',...barrierCrossing},...additionalCollisionCases]){
+ const [x,z]=slide(indexes[floor],...from,to[0]-from[0],to[1]-from[1]);
+ assert(Math.hypot(x-to[0],z-to[1])>.01,kind+' must block a wall crossing');
+ assert(traversable(indexes[floor],from,[x,z]),kind+' must leave a safe slide');
 }
-// Only the disposable in-memory presence fixture is reset; business/map tables are never cleared.
-function clearPresence(){sqlite.exec('DELETE FROM commons_players');sqlite.exec('DELETE FROM commons_rooms');now+=5001;}
-async function newMember(color=0){const response=await call('join',{color});assert.equal(response.status,201);return response.json();}
-const payload=(member,seq,x=SPAWN[0],z=SPAWN[1],extra={})=>({room:member.room,id:member.id,seq,floor:'2F',x,z,yaw:Math.PI,pose:'idle',...extra});
-function seedPosition(member,floor,point){assert(validPoint(indexes[floor],point[0],point[2]));sqlite.prepare("UPDATE commons_players SET x=?,z=?,floor=?,transit='',moved_at=0 WHERE id=?").run(point[0],point[2],floor,member.id);}
-assert.equal(await commonsApi(new Request('https://station.test/api/catalog'),{DB}),null);
-assert.equal((await call('join',{color:0},null,{Origin:'https://evil.test'})).status,403);
-assert.equal((await call('join',{color:90})).status,400);
-assert.equal((await call('join',{color:0},null,{'Content-Type':'application/jsonp'})).status,415);
-assert.equal((await call('join',{color:0,big:'x'.repeat(3000)})).status,413);
-const first=await call('join',{color:0});assert.equal(first.status,201);const a=await first.json();assert(a.token.length===64);assert.equal(a.peers.length,1);assert(!JSON.stringify(a.peers).includes(a.token));
-assert.deepEqual([a.peers[0].x,a.peers[0].z],SPAWN,'new visitors start in the shared central-hall position');assert.equal(a.peers[0].yaw,Math.PI);
-assert.equal(a.peers[0].floor,'2F');assert.equal(a.version,gameRoomVersion(hall,architecture,custom),'room compatibility includes navigation, architecture, custom structures and game protocol');
-assert.equal((await call('join',{color:0})).status,429,'new room global cooldown');
-const second=await call('join',{room:a.room,color:1});assert.equal(second.status,201);const b=await second.json();assert.equal(b.peers.length,2);
-assertPrivateSnapshot(a.peers,[a.token,b.token]);assertPrivateSnapshot(b.peers,[a.token,b.token]);
-for(const member of [a,b]){
- const stored=sqlite.prepare('SELECT token_hash FROM commons_players WHERE id=?').get(member.id).token_hash;
- assert.equal(stored,createHash('sha256').update(member.token).digest('hex'),'only the bearer digest is stored');assert.notEqual(stored,member.token);
-}
-const update={room:a.room,id:a.id,seq:1,floor:'2F',x:point[0],z:point[2],yaw:.4,pose:'wave'};
-assert.equal((await call('sync',update,'0'.repeat(64))).status,401);
-assert.equal((await call('sync',update,a.token)).status,429);
-now+=1300;const updated=await call('sync',update,a.token);assert.equal(updated.status,200);const snap=await updated.json();assert.equal(snap.seq,1);assert.equal(snap.peers.find(p=>p.id===a.id).pose,'wave');assert.equal(snap.peers.length,2);
-assertPrivateSnapshot(snap.peers,[a.token,b.token]);assert.equal('token' in snap,false);assert.equal('token_hash' in snap,false);
-assert.equal((await call('sync',update,a.token)).status,409,'replay rejected');
-now+=1300;assert.equal((await call('sync',{...update,seq:2,x:999,z:999},a.token)).status,400);
-assert.equal((await call('sync',{...update,seq:2,pose:'script'},a.token)).status,400);
-const far=ix.nodes.map(i=>hall.walk.points[i]).find(p=>validPoint(ix,p[0],p[2])&&Math.hypot(p[0]-point[0],p[2]-point[2])>30);assert.equal((await call('sync',{...update,seq:2,x:far[0],z:far[2]},a.token)).status,422);
-for(let i=0;i<17;i++)assert.equal((await call('join',{room:a.room,color:i%6})).status,201);
-const full=await Promise.all(Array.from({length:5},()=>call('join',{room:a.room,color:0})));assert.equal(full.filter(r=>r.status===201).length,1);assert.equal(full.filter(r=>r.status===409).length,4);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM commons_players WHERE room_id=?').get(a.room).n,20);
-assert.equal((await call('leave',{room:a.room,id:b.id},a.token)).status,401,'cannot remove another player');
-assert.equal((await call('leave',{room:a.room,id:b.id},b.token)).status,200);assert.equal((await call('join',{room:a.room,color:1})).status,201);
-now+=21_000;assert.equal((await call('sync',{...update,seq:2},a.token)).status,410,'idle member cannot revive');
-now+=20*60_000;assert.equal((await call('join',{room:a.room,color:1})).status,410,'fixed room expiry');
-
-// Two in-flight requests based on the same sequence may commit exactly once.
-clearPresence();const racer=await newMember();now+=1300;
-const duplicatePayload=payload(racer,1,...SPAWN,{pose:'cheer'});
-const duplicates=await Promise.all([call('sync',duplicatePayload,racer.token),call('sync',duplicatePayload,racer.token)]);
-assert.deepEqual(duplicates.map(r=>r.status).sort(),[200,409]);
-assert.equal(sqlite.prepare('SELECT seq FROM commons_players WHERE id=?').get(racer.id).seq,1);
-const replay=await call('sync',duplicatePayload,racer.token);assert.equal(replay.status,409);const replayBody=await replay.json();assert.equal(replayBody.seq,1);assert.deepEqual(replayBody.position,SPAWN);
-now+=1300;assert.equal((await call('sync',payload(racer,2),racer.token)).status,200,'a client can recover a lost acknowledgement');
-
-// Creation limits must hold independently of per-room membership limits.
-clearPresence();
-const concurrentRooms=await Promise.all(Array.from({length:5},()=>call('join',{color:0})));
-assert.equal(concurrentRooms.filter(r=>r.status===201).length,1,'global creation cooldown is atomic');
-assert.equal(concurrentRooms.filter(r=>r.status===429).length,4);
-assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM commons_rooms').get().n,1);
-clearPresence();let latestRoom;
-for(let i=0;i<5;i++){if(i)now+=5001;latestRoom=await newMember();}
-now+=5001;assert.equal((await call('join',{color:0})).status,429,'five active rooms are the global maximum');
-assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM commons_rooms WHERE expires_at>?').get(now).n,5);
-assert.equal((await call('join',{room:latestRoom.room,color:1})).status,201,'existing room invitations remain usable at the room-count limit');
-now+=latestRoom.limits.roomLifetimeMs+1;assert.equal((await call('join',{color:0})).status,201,'expired rooms release the active-room quota');
-
-clearPresence();let dailyLimit;
-for(let i=0;i<30;i++){
- const member=await newMember();dailyLimit=member.limits.newRoomsPerDay;
- if(i<29)now+=member.limits.roomLifetimeMs+1;
-}
-assert.equal(dailyLimit,30);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM commons_rooms').get().n,30);
-now+=20*60_000+1;assert.equal((await call('join',{color:0})).status,429,'rolling daily quota counts already expired rooms');
-now+=86_400_001;assert.equal((await call('join',{color:0})).status,201,'rolling quota recovers after one day');
-
-// Seed only this disposable player's valid starting point beside an observed wall.
-clearPresence();const besideWall=await newMember();sqlite.prepare('UPDATE commons_players SET x=?,z=? WHERE id=?').run(...barrierCrossing.from,besideWall.id);now+=1300;
-assert.equal((await call('sync',payload(besideWall,1,...barrierCrossing.to),besideWall.token)).status,422,'the server enforces observed intermediate barriers in addition to the walk grid');
-assert.equal(sqlite.prepare('SELECT seq FROM commons_players WHERE id=?').get(besideWall.id).seq,0);
-for(const collision of additionalCollisionCases){clearPresence();const member=await newMember();seedPosition(member,collision.floor,[collision.from[0],0,collision.from[1]]);now+=1300;assert.equal((await call('sync',payload(member,1,...collision.to,{floor:collision.floor}),member.token)).status,422,collision.kind+' prevents walking through an intermediate obstacle');assert.equal(sqlite.prepare('SELECT seq FROM commons_players WHERE id=?').get(member.id).seq,0);}
-
 // An endpoint can be walkable while the straight line to it crosses a missing edge/wall.
 let curved;
 for(const target of ix.nodes){
@@ -205,69 +118,41 @@ for(const target of ix.nodes){
  if(segmentsValid&&length<18){curved={end,route:route.map(p=>[p[0],p[2]]),length};break;}
 }
 assert(curved,'the hall fixture must contain a valid detour around a non-traversable straight line');
-clearPresence();const walker=await newMember();now+=Math.ceil(curved.length/4.2*1000)+1000;
-assert.equal((await call('sync',payload(walker,1,curved.end[0],curved.end[2]),walker.token)).status,422,'valid endpoints do not permit walking through an intermediate wall');
-const curvedResult=await call('sync',payload(walker,1,curved.end[0],curved.end[2],{path:curved.route}),walker.token);
-assert.equal(curvedResult.status,200,'a legitimate multi-segment turn must be accepted');assertPrivateSnapshot((await curvedResult.json()).peers,[walker.token]);
 
-// Ending at the starting point cannot disguise excessive travel along an otherwise valid path.
-clearPresence();const looper=await newMember();now+=1300;
-const near=[point[0],point[2]],roundTrip=[near,[...SPAWN],near,[...SPAWN]];
-assert(roundTrip.reduce((distance,p,i)=>distance+(i?Math.hypot(p[0]-roundTrip[i-1][0],p[1]-roundTrip[i-1][1]):Math.hypot(p[0]-SPAWN[0],p[1]-SPAWN[1])),0)>1.3*4.2+.75);
-assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:roundTrip}),looper.token)).status,422,'speed checks include the complete path, not just endpoint distance');
-assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:Array.from({length:33},()=>[...SPAWN])}),looper.token)).status,400,'path data is bounded');
-assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:[[...SPAWN,0]]}),looper.token)).status,400,'path points have exactly two coordinates');
-for(const fastWalk of [{id:'fourcuts',rate:8},{id:'fourcuts',rate:'4'},{id:'unregistered',rate:2},null]){
- assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:roundTrip,fastWalk}),looper.token)).status,400);
+assert(!traversable(ix,SPAWN,curved.route.at(-1)));
+for(const [i,to] of curved.route.entries()){
+ if(!i)continue;
+ const from=curved.route[i-1];
+ const via=slide(ix,...from,to[0]-from[0],to[1]-from[1]);
+ assert(Math.hypot(via[0]-to[0],via[1]-to[1])<.002,'a legal detour must remain traversable');
 }
-const accelerated={id:'fourcuts',rate:4};
-for(const extra of [{path:[]},{path:[],move:{kind:'node',id:'fourcuts'}}]){
- assert.equal((await call('sync',payload(looper,1,...SPAWN,{...extra,fastWalk:accelerated}),looper.token)).status,400);
+const remoteNode=ix.nodes.map(i=>relocationNode(hall,indexes,hall.walk.pointIds[i])).find(n=>n&&Math.abs(n.point[0])>100);
+assert(remoteNode,'full-floor navigation is not truncated by the old 100-metre limit');
+const directed=directedConnections(hall);
+for(const link of hall.connections){
+ const reverse=directed.find(c=>c.id===link.id&&c.from.floor===link.to.floor);
+ if(link.direction==='both')assert.deepEqual(reverse.actualpath,[...link.actualpath].reverse());
+ else assert.equal(reverse,undefined,'forward-only travel cannot be reversed');
 }
-assert.equal((await call('sync',payload(looper,1,...SPAWN,{path:Array(5).fill(roundTrip).flat(),fastWalk:accelerated}),looper.token)).status,422,'fast trails also have a distance limit');
-assert.equal(sqlite.prepare('SELECT seq FROM commons_players WHERE id=?').get(looper.id).seq,0,'rejected travel never advances the authoritative sequence');
-
-// Registered navigation nodes permit explicit relocation, while a floor flag alone does not.
-clearPresence();const relocator=await newMember();now+=1300;const upper=relocationNode(hall,indexes,hall.floors['3F'].spawnPointId),upperXZ=[upper.point[0],upper.point[2]];
-const missingFloor=payload(relocator,1);delete missingFloor.floor;assert.equal((await call('sync',missingFloor,relocator.token)).status,400,'floor is a required movement field');
-assert.equal((await call('sync',payload(relocator,1,...SPAWN,{floor:'RF'}),relocator.token)).status,400,'roof context is not a walkable user floor');
-for(const floor of ['__proto__','toString',null,{},['3F'],true])assert.equal((await call('sync',payload(relocator,1,...upperXZ,{floor}),relocator.token)).status,400,'invalid floor value '+JSON.stringify(floor)+' does not escape the floor allowlist');
-assert.equal((await call('sync',payload(relocator,1,...upperXZ,{floor:'3F'}),relocator.token)).status,422,'ordinary movement cannot silently change floors');
-assert.equal((await call('sync',payload(relocator,1,...upperXZ,{floor:'3F',move:{kind:'node',id:'unknown-node'}}),relocator.token)).status,422,'only registered node identifiers are accepted');
-assert.equal((await call('sync',payload(relocator,1,upperXZ[0]+.25,upperXZ[1],{floor:'3F',move:{kind:'node',id:upper.id}}),relocator.token)).status,422,'relocation coordinates must match the approved node exactly');
-assert.equal((await call('sync',payload(relocator,1,...upperXZ,{floor:'2F',move:{kind:'node',id:upper.id}}),relocator.token)).status,422,'node identifiers cannot be reassigned to another floor');
-assert.equal((await call('sync',payload(relocator,1,...upperXZ,{floor:'3F',move:{kind:'node',id:upper.id,extra:true}}),relocator.token)).status,400,'relocation objects have a bounded schema');
-const relocated=await call('sync',payload(relocator,1,...upperXZ,{floor:'3F',move:{kind:'node',id:upper.id}}),relocator.token);assert.equal(relocated.status,200);const relocatedBody=await relocated.json();assert.equal(relocatedBody.floor,'3F');assert.deepEqual(relocatedBody.position,upperXZ);assert.equal(relocatedBody.y,upper.point[1]);assertPrivateSnapshot(relocatedBody.peers,[relocator.token]);
-now+=1300;const upperHeartbeat=await call('sync',payload(relocator,2,...upperXZ,{floor:'3F'}),relocator.token);assert.equal(upperHeartbeat.status,200);assertPrivateSnapshot((await upperHeartbeat.json()).peers,[relocator.token]);
-now+=1300;assert.equal((await call('sync',payload(relocator,3,...SPAWN),relocator.token)).status,422,'the stored upper-floor state remains authoritative');
-const remoteNode=ix.nodes.map(i=>relocationNode(hall,indexes,hall.walk.pointIds[i])).find(n=>n&&Math.abs(n.point[0])>100);assert(remoteNode,'full-floor navigation is not truncated by the old 100-metre limit');
-now+=1300;const remoteRelocation=await call('sync',payload(relocator,3,remoteNode.point[0],remoteNode.point[2],{move:{kind:'node',id:remoteNode.id}}),relocator.token);assert.equal(remoteRelocation.status,200);assertPrivateSnapshot((await remoteRelocation.json()).peers,[relocator.token]);
-
-// Different simultaneous relocation requests based on one sequence may commit once only.
-clearPresence();const relocationRacer=await newMember();now+=1300;const relocationRequests=[payload(relocationRacer,1,...upperXZ,{floor:'3F',move:{kind:'node',id:upper.id}}),payload(relocationRacer,1,remoteNode.point[0],remoteNode.point[2],{move:{kind:'node',id:remoteNode.id}})];
-const relocationRace=await Promise.all(relocationRequests.map(data=>call('sync',data,relocationRacer.token)));assert.deepEqual(relocationRace.map(r=>r.status).sort(),[200,409]);const winningRelocation=await relocationRace.find(r=>r.status===200).json(),storedRelocation=sqlite.prepare('SELECT floor,x,z,seq FROM commons_players WHERE id=?').get(relocationRacer.id);assert.equal(storedRelocation.seq,1);assert.equal(storedRelocation.floor,winningRelocation.floor);assert.deepEqual([storedRelocation.x,storedRelocation.z],winningRelocation.position);
-
-// A registered connection validates source-floor breadcrumbs, direction and its exact endpoint.
-const forward=hall.connections.find(c=>c.direction==='forward'&&c.from.floor==='2F'&&c.to.floor==='3F'&&!validPoint(indexes['3F'],c.from.point[0],c.from.point[2]));assert(forward,'the fixture exercises breadcrumbs that belong only to the source floor');
-clearPresence();const connector=await newMember();seedPosition(connector,forward.from.floor,forward.from.point);now+=1300;const connectionStart=now,connectionPayload=payload(connector,1,forward.to.point[0],forward.to.point[2],{floor:forward.to.floor,move:{kind:'connection',id:forward.id},path:[[forward.from.point[0],forward.from.point[2]]]});
-assert.equal((await call('sync',{...connectionPayload,move:{kind:'connection',id:'unknown-connection'}},connector.token)).status,422);
-assert.equal((await call('sync',{...connectionPayload,x:connectionPayload.x+.25},connector.token)).status,422,'a connection cannot point at arbitrary destination coordinates');
-assert.equal((await call('sync',{...connectionPayload,path:[[999,999]]},connector.token)).status,400,'connection breadcrumbs still obey the source-floor walk grid');
-const connected=await call('sync',connectionPayload,connector.token);assert.equal(connected.status,200);const connectedBody=await connected.json();assert.equal(connectedBody.floor,'3F');assert.deepEqual(connectedBody.position,[forward.to.point[0],forward.to.point[2]]);assertPrivateSnapshot(connectedBody.peers,[connector.token]);
-const travel=connectedBody.travel;assert(travel);assert.equal(travel.id,forward.id);assert.deepEqual(travel.path,forward.actualpath);const pathLength=forward.actualpath.reduce((sum,p,i,path)=>sum+(i?Math.hypot(...p.map((v,k)=>v-path[i-1][k])):0),0),expectedDuration=Math.max(2500,Math.min(9000,pathLength/3.4*1000));assert(Math.abs(travel.durationMs-expectedDuration)<=1);assert.equal(travel.elapsedMs,0);
-const connectionReplay=await call('sync',connectionPayload,connector.token);assert.equal(connectionReplay.status,409,'lost acknowledgements remain recoverable after the authoritative floor changes');const connectionReplayBody=await connectionReplay.json();assert.equal(connectionReplayBody.floor,'3F');assert.equal(connectionReplayBody.seq,1);assert.deepEqual(connectionReplayBody.position,connectedBody.position);assert.deepEqual(connectionReplayBody.travel,travel);
-now+=1300;assert.equal((await call('sync',payload(connector,2,...upperXZ,{floor:'3F',move:{kind:'node',id:upper.id}}),connector.token)).status,429,'a running floor transition cannot be replaced by a new move');
-const duringTravel=await call('sync',payload(connector,2,forward.to.point[0],forward.to.point[2],{floor:'3F'}),connector.token);assert.equal(duringTravel.status,200);const duringBody=await duringTravel.json();assertPrivateSnapshot(duringBody.peers,[connector.token]);assert(duringBody.travel&&duringBody.travel.elapsedMs>=1300,'stationary heartbeats preserve the continuous transition animation');
-const destinationNeighbor=hall.walk.edges[forward.to.node].find(i=>indexes['3F'].eligible.has(i)&&traversable(indexes['3F'],[forward.to.point[0],forward.to.point[2]],[hall.walk.points[i][0],hall.walk.points[i][2]]));assert.notEqual(destinationNeighbor,undefined);now=connectionStart+Math.min(travel.durationMs-1,2600);assert.equal((await call('sync',payload(connector,3,hall.walk.points[destinationNeighbor][0],hall.walk.points[destinationNeighbor][2],{floor:'3F'}),connector.token)).status,429,'ordinary movement waits for the floor-transition animation to finish');
-now=connectionStart+travel.durationMs+1;assert.equal((await call('sync',payload(connector,3,forward.from.point[0],forward.from.point[2],{floor:'2F',move:{kind:'connection',id:forward.id},path:[[forward.to.point[0],forward.to.point[2]]]}),connector.token)).status,422,'a forward-only escalator cannot be traversed backwards');
-const afterTravel=await call('sync',payload(connector,3,forward.to.point[0],forward.to.point[2],{floor:'3F'}),connector.token);assert.equal(afterTravel.status,200);const afterBody=await afterTravel.json();assert(!afterBody.travel);assert(!afterBody.peers.find(p=>p.id===connector.id).travel,'finished transit metadata is no longer displayed');
-
-clearPresence();const reverseConnector=await newMember(),both=hall.connections.find(c=>c.direction==='both'&&c.from.floor==='2F');assert(both);seedPosition(reverseConnector,both.to.floor,both.to.point);now+=1300;
-const reversed=await call('sync',payload(reverseConnector,1,both.from.point[0],both.from.point[2],{floor:both.from.floor,move:{kind:'connection',id:both.id},path:[[both.to.point[0],both.to.point[2]]]}),reverseConnector.token);assert.equal(reversed.status,200);const reversedBody=await reversed.json();assert.equal(reversedBody.floor,'2F');assert.deepEqual(reversedBody.travel.path,[...both.actualpath].reverse());assertPrivateSnapshot(reversedBody.peers,[reverseConnector.token]);
-
-clearPresence();const distantConnector=await newMember();now+=1300;assert.equal((await call('sync',payload(distantConnector,1,forward.to.point[0],forward.to.point[2],{floor:'3F',move:{kind:'connection',id:forward.id},path:[[...SPAWN]]}),distantConnector.token)).status,422,'registered links require proximity to their source');
-assert.equal((await call('sync',payload(distantConnector,1,forward.to.point[0],forward.to.point[2],{floor:'3F',move:{kind:'connection',id:forward.id},path:[[forward.from.point[0],forward.from.point[2]]]}),distantConnector.token)).status,422,'source breadcrumbs cannot conceal excessive approach speed');
-const sourceNeighbor=hall.walk.edges[forward.from.node].find(i=>ix.eligible.has(i)&&traversable(ix,[forward.from.point[0],forward.from.point[2]],[hall.walk.points[i][0],hall.walk.points[i][2]]));assert.notEqual(sourceNeighbor,undefined);seedPosition(distantConnector,'2F',hall.walk.points[sourceNeighbor]);
-const approached=await call('sync',payload(distantConnector,1,forward.to.point[0],forward.to.point[2],{floor:'3F',move:{kind:'connection',id:forward.id},path:[[forward.from.point[0],forward.from.point[2]]]}),distantConnector.token);assert.equal(approached.status,200,'a legitimate same-floor approach may continue through its registered floor link');assertPrivateSnapshot((await approached.json()).peers,[distantConnector.token]);
-assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM workbench').get().n,0,'map data untouched');assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM audit').get().n,0);
-sqlite.close();fs.rmSync(dir,{recursive:true});console.log('공유방: 실제 구조·아틀라스 예산/범위/버전·시작점·토큰 해시·스냅샷 격리·정원 및 순번 경합·재전송 회복·활성방/일일 쿼터·실제 벽 및 정상 우회/누적속도·만료·업무 데이터 보존 검사 통과');
+for(const c of directed){
+ const path=c.actualpath;
+ const length=path.reduce((sum,p,i)=>sum+(i?Math.hypot(...p.map((v,k)=>v-path[i-1][k])):0),0);
+ const durationMs=travelDuration(path);
+ assert(Math.abs(durationMs-Math.max(2500,Math.min(9000,length/3.4*1000)))<=1);
+ for(const rate of [1,2,4]){
+  const travel={path,durationMs:durationMs/rate};
+  const xyz=t=>{const p=sampleTravel(travel,t*travel.durationMs);return [p.x,p.y,p.z];};
+  assert.deepEqual(xyz(0),path[0]);
+  assert(xyz(1).every((v,i)=>Math.abs(v-path.at(-1)[i])<1e-6));
+  let prev=xyz(0);
+  for(let i=1;i<=60;i++){
+   const next=xyz(i/60);
+   assert(Math.hypot(...next.map((v,j)=>v-prev[j]))<=length/60+1e-6);
+   prev=next;
+  }
+ }
+}
+// Keep the main suite's server bundle and API regressions in npm test:commons.
+await build({entryPoints:['server/commons.js'],bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent'});
+await import('./test-commons-lounge.mjs');
+console.log('서울역 구조·아틀라스 예산·층별 충돌·우회 경로·방향별 층간 이동 및 공용 접속 검증 완료');

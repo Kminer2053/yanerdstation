@@ -67,7 +67,7 @@
 |---|---|---|
 | [yanerdstation.kr](https://yanerdstation.kr) | 프로젝트 소개 (8장 슬라이드) | station-one-collab.soalsebi.chatgpt.site |
 | [seoul.yanerdstation.kr/seoul](https://seoul.yanerdstation.kr/seoul) | Station One 서울역 | 위와 동일 프로젝트 |
-| [seoul.yanerdstation.kr/commons/](https://seoul.yanerdstation.kr/commons/) | COMMONS · 2·3층 경량 탐색·공유방 | 위와 동일 프로젝트 |
+| [seoul.yanerdstation.kr/commons/](https://seoul.yanerdstation.kr/commons/) | COMMONS · 2·3층 멀티플레이 여행체험 | 위와 동일 프로젝트 |
 | [toolkit.yanerdstation.kr](https://toolkit.yanerdstation.kr) | 공개 편집기 | ya-nerd-station.soalsebi.chatgpt.site |
 
 ---
@@ -86,16 +86,17 @@
 
 custom 자산은 기존 시설 ID와 연결하며, 61곳과 12개를 합쳐 고유 시설 수로 세지 않는다. 제보 초안에만 있는 **AI 역무원 키오스크는 최종 승인된 공개 형상이 없어 제외**한다. 미등록 영업정보·상품·운영시간을 만들어 채우지 않는다.
 
+- **달리기**는 PC에서 Shift를 누른 채 WASD로 이동하거나 화면의 달리기 버튼으로 켜고 끈다. 조이스틱을 움직이는 중에도 바꿀 수 있다. 직접 이동은 걷기 2.6m/s, 달리기 최대 4.6m/s이며 미션 자동 이동의 1·2·4배속과 독립적으로 동작한다.
+- **여행자 꾸미기**에서 기본 여행자 6명 중 한 명을 고른 뒤 머리·옷·소품을 바꾼다. 선택한 부위와 전신을 돌려 보며 확인하고 저장한다. **서울역 여행 여권**은 실제 체험 장면으로 여섯 목적지와 도착 후 할 일을 안내한다.
 - **층·시설 선택:** 2층·3층 시작점이나 선택한 시설 가까운 유효 보행 지점으로 이동한다. 시설 목록은 층별로 고를 수 있다.
-- **조망에서 위치 선택:** 표시된 보행 지점을 누르고 확인하면 그곳에서 걷는다. 공유방에서는 서버가 등록 `pointId`·층·좌표·충돌 경계를 검증한다.
+- **공간 조망**에서 보행 지점을 누르고 확인하면 그곳에서 걷는다. 등록한 보행 지점과 층별 충돌 경계를 기준으로 이동한다.
 - **층간 이동:** 연결점 1.8m 이내에서 Enter 또는 모바일 버튼으로 등록 경로를 따라 이동한다. 원본 연결의 `sourceStatus: draft`를 보존하고 화면에는 **‘등록 연결’**로 표시한다. 현장 검수 완료나 새 승인을 의미하지 않는다.
 - **단절된 구역:** 원본 보행 그래프는 2층 57개·3층 13개 영역으로 나뉜다. 일반 경유점 누락 때문에 끊긴 것은 아니며, 등록 디딤판 경로는 보존한다. 임의의 벽 통과·통로 연결 대신 위치 선택 이동으로 접근한다.
 - **화질과 부하:** 먼 면은 공통 atlas, 가까운 사진은 크기를 제한한 상세 이미지로 표시한다. 모바일·PC 각각의 상세 텍스처 수를 제한하고 멀어지면 GPU 자원을 해제한다.
-- **함께 여행하기**로 들어가면 시간 제한 없이 같은 서울역을 여행한다. 공용 공간과 초대방을 합한 동시 접속 상한은 100명이다. 상단 인원은 두 층의 공용 여행자 수이며 화면에는 같은 층에서 가까운 여행자 최대 5명을 표시한다. 캐릭터·소품·가상 위치·동작을 공유하며 미션과 여권은 같은 탭에 남는다.
-- 혼자 있거나 정지하면 6초마다, 동행 중 이동하거나 동작을 바꾸면 서버 응답 후 최소 1.45초 간격으로 갱신한다. 숨긴 탭은 주기 전송을 멈춘다. 20초간 응답이 없는 접속자는 집계에서 빠지며 남은 기록은 다음 입장 시 정리한다. 공용 공간이 비면 별도 타이머나 정기 작업을 돌리지 않는다.
-- 탭 복귀, 일시적 통신 오류, 정원 초과 시 여행은 계속되고 자동으로 재접속한다. 실패가 반복되면 재시도 간격을 늘린다. 혼자 여행으로 바꾸거나 초대방에 들어가면 공용 접속과 재시도가 멈춘다.
-- **혼자 여행**으로 시작하면 공용 공간에 접속하지 않는다. 화면 위쪽에서 여행 모드를 전환할 수 있다. 공용 공간만 끄려면 서버에 `COMMONS_LOUNGE_DISABLED=true`를 설정한다.
-- **친구 초대방**은 명시적으로 입장한 사람끼리 층·가상 위치·방향·동작을 약 1.2초 간격으로 공유한다. 기존 Sites Worker·D1을 쓰는 방당 20명·20분 시험 운영이며, 혼자 보기는 presence DB를 사용하지 않는다. 출발 층의 미확인 경로를 동기화한 뒤 이동하고 재전송·이동 실패도 서버 상태와 맞춘다.
+- **함께 여행하기**를 누르면 다른 여행자들과 같은 서울역에 접속한다. 입장 전에는 여행자 정보를 전송하지 않는다. 최대 100명이 시간 제한 없이 함께 여행한다. 화면 위쪽에는 두 층의 전체 접속 인원을 표시하고, 3D 공간에는 같은 층에서 가까운 여행자를 최대 5명까지 그린다.
+- **여권 스탬프와 소품 목록**은 현재 탭에 보관한다. 다른 여행자에게는 캐릭터와 손에 든 소품, 역 안의 위치와 동작이 보인다. 사진과 여권은 서버에 보내지 않는다.
+- **입장 정원**이 차면 자동으로 빈자리를 다시 확인한다. 접속이 끊기면 이동을 잠시 멈추고 자동으로 재접속한다. 여권과 진행 중인 경로는 유지한다. 장애가 길어지면 재시도 간격을 늘린다.
+- 주변에 다른 여행자가 없거나 이동을 멈춘 상태에서는 6초마다 위치를 갱신한다. 다른 여행자 근처에서 이동하거나 자세와 소품을 바꾸면 서버 응답 후 최소 1.45초 간격으로 갱신한다. 숨긴 탭은 전송을 멈춘다. 20초간 통신이 없으면 집계에서 빠지며, 남은 기록은 다음 입장 때 정리한다. 접속자가 없을 때는 별도 정기 작업을 실행하지 않는다. 운영자는 `COMMONS_LOUNGE_DISABLED=true`로 접속을 일시 중지할 수 있다.
 
 현재 등록 자료를 바탕으로 한 체험으로, 서울역 전 공간의 실측이나 실제 운행·통행 상태를 보증하지 않는다. 실제 안내는 기존 3D내비에서 확인한다. [범위·이동 계약·검증·재생성 절차](docs/release-commons-2026-11-01.md)에 상세 기준을 정리했다.
 
@@ -123,7 +124,7 @@ service/
 ├── seoul/
 │   └── index.html                 3대 이용자 UX · 시설 검색 · 역할 전환
 ├── commons/
-│   └── index.html                 2·3층 경량 탐색 · 층·시설·위치 선택 · 공유방
+│   └── index.html                 2·3층 경량 탐색 · 층·시설·위치 선택 · 멀티플레이
 ├── catalog/
 │   └── index.html                 파사드 협업 카탈로그 (익명 Supabase 세션)
 ├── routes/
@@ -145,7 +146,7 @@ service/
 │   ├── commons.js/.css            경량 탐색 UI · 2·3층 이동 · 모바일 조작
 │   ├── commons-world.js           Three.js 건축·파사드·아바타 렌더링
 │   ├── commons-core.js            층별 보행·충돌·등록 연결·경로·이동 보간
-│   ├── commons-presence.js        공유방 순번·출발 경로 ACK · 이동 동기화
+│   ├── commons-lounge.js          여행자 위치와 동작 공유 · 자동 재연결
 │   ├── commons-custom.js          기존 현재화 모듈의 구조물·사진 표시
 │   ├── supabase-client.js         Supabase 클라이언트 (카탈로그 CRUD)
 │   └── replacement-surface-contract.js   코플래너 표면 배치 WGS84 기하
@@ -153,7 +154,7 @@ service/
 │   ├── index.js                   Workers fetch 핸들러: 라우팅·CORS·보안·도메인 분기
 │   ├── api.js                     API: 카탈로그·세션·시드·판매·검증·데모 서브라우트 (D1)
 │   ├── demo.js                    심사 시연: 비밀번호 보호·브라우저별 D1 초안
-│   ├── commons.js                 임시 공유방 API · 층·지점·연결·재전송 검증
+│   ├── commons.js                 서울역 접속 인원 관리 · 근거리 여행자 조회
 │   ├── map-source.js              VWorld 타일 읽기 전용 프록시 (S202103·S201801만 허용)
 │   ├── toolkit.js                 편집기 CORS JSON 응답 헬퍼
 │   ├── toolkit-configurations.js  20+ 서울 현장변경 설정을 편집기 API로 노출
@@ -211,7 +212,7 @@ npm run test:f02wl072-frame        # F02WL072 간판 프레임 기하
 npm run test:replacement-surfaces  # 교체 표면 기하
 npm run test:public-collab         # 익명 Supabase 협업
 node tools/test-commons-lounge.mjs && node tools/test-commons-lounge-client.mjs
-npm run test:commons               # 전체 2·3층 · 파사드 · 충돌 · 등록 이동 · 공유방
+npm run test:commons               # 전체 2·3층 · 파사드 · 충돌 · 등록 이동
 cd ../toolkit && npm test             # 편집기: 메모리 저장소·CRUD·검증·충돌 감지
 ```
 
@@ -261,10 +262,7 @@ cd ../toolkit && npm test             # 편집기: 메모리 저장소·CRUD·�
 | `/api/projects/:id` | GET/PUT | 프로젝트 조회 / 수정 (revision 충돌 감지 409) |
 | `/api/projects/:id/files` | POST | 파사드 이미지 업로드 (PNG/JPEG, 4MB, 프로젝트당 100장) |
 | `/api/files/:fileId` | GET | 업로드 이미지 서빙 (R2) |
-| `/api/commons/lounge` | POST | 공용 공간 참여·표시 정보 동기화·퇴장. 초대방과 별도 운영 |
-| `/api/commons/join` | POST | 임시 공유방 입장 · 공간 버전·정원 검증 |
-| `/api/commons/sync` | POST | 층·보행 경로·등록 지점/층간 이동 · 순번·충돌 검증 |
-| `/api/commons/leave` | POST | 자기 임시 참가 상태 제거 |
+| `/api/commons/lounge` | POST | 멀티플레이 입장·위치와 동작 갱신·퇴장 |
 
 보안: CSRF Origin 검사 · SHA-256 쿠키 소유자 인증 · 서울역 심사 잠금 전 경로 쓰기 차단.
 
@@ -313,7 +311,7 @@ cd ../toolkit && npm test             # 편집기: 메모리 저장소·CRUD·�
 | `VWORLD_CONTEST_PLAN.md` | 제8회 공간정보 경진대회 대응 계획 |
 | `feedback-local-validation-2026-09-18.md` | 로컬 검증 인계 절차 |
 | `release-generic-toolkit-2026-09-18.md` | 편집기 독립 릴리즈 · 도메인 계획 |
-| `release-commons-2026-11-01.md` | 전체 2·3층 경량 공간 · 등록 연결·위치 선택 · 공유방 |
+| `release-commons-2026-11-01.md` | 전체 2·3층 경량 공간 · 등록 연결·위치 선택 |
 | `seoul-truedan-renovation.md` | TRUEDAN 매장 현행화 구조 |
 | `seoul-information-zone.md` | 2F 안내구역 재구성 명세 |
 | `seoul-celadon-retirement.md` ~ `seoul-wood-display-retirement.md` | 10개 현장변경 개별 명세 |

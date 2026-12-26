@@ -347,8 +347,14 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
       const wave=s>0?motion.wave:0, raised=motion.cheer+wave;
       const salute=raised>.58&&(!p.heldItem||s>0);
       const rest=Math.max(0,1-motion.bow-seat-raised);
-      let elbow=[s*.273*w,1.146+.03*arm*arm,.127*arm+.025];
-      let hand=[s*.301*w,.916+.066*arm*arm,.201*arm-.06];
+      // Keep both arm segments the same length as the elbow folds. A
+      // handbag damps the swing. Luggage and mission props use fixed grips.
+      const loaded=s>0&&style.handbag;
+      const drive=motion.run*motion.walk*(loaded?.22:1);
+      const upper=.12+.23*drive+arm*(loaded?.18:.34+.53*drive);
+      const lower=upper-.49-1.02*drive;
+      let elbow=[s*.273*w,1.344-.201*Math.cos(upper),.201*Math.sin(upper)];
+      let hand=[s*.301*w,elbow[1]-.242*Math.cos(lower),elbow[2]+.242*Math.sin(lower)];
       if(s>0&&style.luggage){
         // Transform the rigid handle into upper-body space before bending
         // the elbow. This keeps the palm fixed to the grip while walking.
@@ -538,22 +544,26 @@ export function createAvatarBatch(scene,{onChange=()=>{}}={}){
       motion.walk=1;motion.step=((p.stepTime??time)*1.14%1+1)%1;
     }
     animating=animating||motion.animating;
-    const {walk,step,lag}=motion;
+    const {walk,step,lag,run}=motion;
     const beat=2*PI*step;
     const phase=motion.swing=walk*Math.cos(beat);
     const breath=Math.sin(time*1.83+index*.69);
-    lean=-.44*motion.bow-(style.stoop||0)-walk*(.035+.065*motion.run)+.006*breath;
+    lean=-.44*motion.bow-(style.stoop||0)-walk*(.016+.133*run)+.006*breath;
     sink=-.38*motion.sit;
-    shift=.028*walk*Math.sin(beat)+.006*(1-walk)*Math.sin(time+index);
-    bob=walk*(.012-.018*Math.cos(beat*2))+.005*(1-walk)*breath;
+    shift=(.023-.011*run)*walk*Math.sin(beat)+.006*(1-walk)*Math.sin(time+index);
+    // Walking vaults over a planted foot. Running compresses at mid-stance
+    // and rises through flight before the opposite foot catches the body.
+    const vault=-.006-.016*Math.cos(beat*2);
+    const rebound=-.016-.042*Math.cos(beat*2-1.88);
+    bob=walk*(vault+(rebound-vault)*run)+.005*(1-walk)*breath;
     handX=.34+.55*shift;handY=.945+.24*bob;handZ=.22+walk*.071;
     bagX=.442-.44*lag+.012*walk*Math.sin(beat-.85);
     bagZ=.418+.206*walk+.012*phase-.055*Math.abs(lag);
     const accent=style.staff?brass:style.accent||style.bag;
     baseY=(p.y||0)+(p.jump||0);
     yawQ.setFromAxisAngle(Y,yaw);
-    leanQ.setFromEuler(euler.set(lean,-phase*.108-motion.look*.12,
-      -.035*motion.wave+.033*walk*Math.sin(beat+.36)+breath*.006));
+    leanQ.setFromEuler(euler.set(lean,-phase*(.061+.07*run)-motion.look*.12,
+      -.035*motion.wave+(.021-.008*run)*walk*Math.sin(beat+.36)+breath*.006));
     upperQ.multiplyQuaternions(yawQ,leanQ);
     torso(style,accent);portrait(style,accent,time,index);
     limbs(style,accent,phase,time);travelBag(style,accent);gift();

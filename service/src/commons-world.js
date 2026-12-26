@@ -1,6 +1,7 @@
 import {createWalkCamera} from './commons-walk-camera.js';
 import {createCommonsQuality} from './commons-render-quality.js';
 import {travelLighting} from './commons-environment.js';
+import {createFittingLens} from './commons-fitting.js';
 import {createEntryPortrait} from './commons-welcome.js';
 import {createLight} from './station-light.js';
 import {createTicketSigns} from './commons-ticket-signs.js';
@@ -61,7 +62,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const texture=await new T.TextureLoader().loadAsync(hall.atlas+'?v='+hall.version);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
  const shops=[];for(const floor of Object.keys(hall.floors)){const positions=[],uv=[],triangles=[],pickIds=[];for(const f of hall.facades.filter(f=>f.floor===floor)){const offset=positions.length/3;positions.push(...f.positions);uv.push(...f.uv);triangles.push(...f.indices.map(i=>i+offset));for(let i=0;i<f.indices.length/3;i++)pickIds.push(f.facilityId);}const mesh=new T.Mesh(geometry(positions,uv,triangles),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));mesh.renderOrder=2;mesh.userData={floor,pickIds};scene.add(mesh);shops.push(mesh);}
  const actors=createAvatarBatch(scene,{onChange:()=>dirty=true}),ray=new T.Raycaster(),pointer=new T.Vector2();
- let lastTick=null,entry=null,entryDraw=-10;
+ let lastTick=null,entry=null,entryDraw=-10,fitting=null;
  const routeDisplay=createRouteDisplay(scene);let overview=true,overviewZoom=1,dirty=true,distance=3.72,disposed=false,lastStats=0,renderCount=0,frames=0,lastActorState='',snapCamera=false;
  const obscured=new Set();
  function inView(p){
@@ -76,6 +77,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    }
    obscured.delete(p.id);return true;
  }
+ const savedEye=new T.Vector3(),savedRotation=new T.Quaternion();
  const sight=new T.Vector3(),projected=new T.Vector3(),detailRayEnd=new T.Vector3(),detailRayHit=new T.Vector3();let detailFocus=null,detailFocusAt=-10;
  const customWorld=await createCustomWorld({scene,custom,onChange:()=>dirty=true});
  const details=createDetailStreaming({scene,renderer,hall:{...hall,facades:[...hall.facades,...custom.photos]},architecture,shells,mobile,onChange:()=>dirty=true});
@@ -107,10 +109,10 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  renderer.info.autoReset=false;
  function draw(time,self,photo=false){
    renderer.info.reset();
-   const guides=scenery?scene.children.filter(o=>o.visible&&(o.name==='walking-route'||o.name.startsWith('commons-connection-'))):[];
+   const guides=(scenery||fitting)?scene.children.filter(o=>o.visible&&(o.name==='walking-route'||o.name.startsWith('commons-connection-'))):[];
    for(const guide of guides)guide.visible=false;
    try{
-     style.draw(time,{classic:overview,lighting,grade:quality.level,low:quality.low,floorId:currentFloor,crowd:options.crowd,self,photo,portrait:!!entry&&!photo});
+     style.draw(time,{classic:overview,lighting,grade:quality.level,low:quality.low,floorId:currentFloor,crowd:options.crowd,self,photo,portrait:!!(entry||fitting)&&!photo});
    }finally{for(const guide of guides)guide.visible=true}
    lastDraw=time;
  }
@@ -135,6 +137,12 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    }
    quality.reset();
    camera.aspect=w/h;camera.fov=w<h?(options.first?Math.min(99,Math.max(72,Math.atan(.52/camera.aspect)*360/Math.PI)):72):58;camera.updateProjectionMatrix();dirty=true;};const observer=new ResizeObserver(resize);observer.observe(host);resize();
+ // Only change the displayed layers. Leave the walking index and route intact.
+ function showStudioFloor(){
+   const floor=currentFloor,wasOverview=overview;
+   try{currentFloor='2F';overview=false;applyVisibility()}
+   finally{currentFloor=floor;overview=wasOverview}
+ }
  const resume=()=>{
    quality.reset();lastStats=frames=renderCount=0;
    if(!document.hidden){updateLighting(true);dirty=true}
@@ -142,6 +150,23 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  document.addEventListener('visibilitychange',resume);
  const contextLost=e=>{e.preventDefault();onError?.('3D 그래픽 연결이 중단되었습니다. 페이지를 다시 열어 주세요.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
  return {
+  fitTraveler(draft){
+   if(disposed)return;
+   if(draft){
+    if(!fitting){
+     entry?.light(false);
+     fitting=createFittingLens(scene,camera,actors,renderer.domElement);
+     if(overview||currentFloor!=='2F')showStudioFloor();
+    }
+    fitting.update(draft);
+   }else if(fitting){
+    fitting.dispose();fitting=null;entry?.light(true);
+    if(overview||currentFloor!=='2F')applyVisibility();
+    quality.reset();snapCamera=true;lastActorState='';
+   }
+   dirty=true;
+  },
+  fittingAngle(){return fitting?.angle()??0},
   get canvas(){return renderer.domElement;},
   setProductTexture(url,canUrl){return actors.setProductTexture(url,canUrl);},
   captureFrame(options={}){if(disposed)throw Error('닫힌 공간에서는 사진을 찍을 수 없어요.');const previous=overview;let restoreGuides=()=>{};try{if(previous){overview=false;applyVisibility();}restoreGuides=hidePhotoGuides(scene);return captureCommonsFrame({renderer,scene,camera,actors,...lastTick,...options,renderFrame:()=>draw(lastTick.time,lastTick.self,true),clip:(...args)=>cameraCollision.clip(...args)});}finally{quality.reset();restoreGuides();overview=previous;if(previous)applyVisibility();dirty=true;}},
@@ -172,6 +197,21 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    if(disposed)return;
    if(pixelRatio!==window.devicePixelRatio)resize();
    updateLighting();lastTick={self,people,time};let unsettled=false;
+   if(fitting){
+    const floor=currentFloor,wasOverview=overview,fov=camera.fov;
+    savedEye.copy(camera.position);savedRotation.copy(camera.quaternion);
+    try{
+     const portrait=fitting.place(time,dt,quality.low,dirty);
+     if(!portrait)return;
+     currentFloor='2F';overview=false;
+     draw(time,portrait);dirty=false;
+    }finally{
+     currentFloor=floor;overview=wasOverview;
+     camera.position.copy(savedEye);camera.quaternion.copy(savedRotation);
+     camera.fov=fov;camera.clearViewOffset();
+    }
+    return;
+   }
    if(opening){
     if(!entry)entry=createEntryPortrait(renderer.domElement,p=>actors.height(p),scene);
     const paused=!!document.querySelector('dialog[open]');
@@ -228,18 +268,26 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
     onStats?.({fps:Math.round(frames/elapsed),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,renders:Math.round(renderCount/elapsed),detailTextures:details.count(),mobile});lastStats=time;frames=renderCount=0;}
   },
   labels(people){
-   if(scenery)return [];
-   return people.map(p=>{
+   if(scenery||fitting)return [];
+   const positions=people.map(p=>{
     sight.set(p.x,(p.y||0)+actors.height(p)+.16+(p.jump||0),p.z);
     projected.copy(sight).project(camera);
     const visible=!p.self&&!obscured.has(p.id)&&(!p.floor||p.floor===currentFloor)
       &&projected.z>-1&&projected.z<1&&Math.abs(projected.x)<1&&Math.abs(projected.y)<1
       &&Math.hypot(p.x-camera.position.x,p.z-camera.position.z)<23
       &&(overview||!cameraCollision.clip(camera.position,sight,detailRayHit));
-    return {id:p.id,x:(projected.x*.5+.5)*host.clientWidth,y:(-projected.y*.5+.5)*host.clientHeight,visible,npc:p.npc,self:p.self};
+    return {id:p.id,x:(projected.x*.5+.5)*host.clientWidth,y:(-projected.y*.5+.5)*host.clientHeight,visible,npc:p.npc,self:p.self,depth:projected.z};
    });
+   // Keep a distant sign from crossing a closer traveller's head.
+   for(const label of positions){
+    if(!label.visible)continue;
+    if(positions.some(front=>front.depth<label.depth&&front.depth>0&&
+       (front.visible||(front.self&&!options.first&&!overview))&&
+       Math.abs(front.x-label.x)<72&&label.y>front.y-17&&label.y<front.y+92))label.visible=false;
+   }
+   return positions;
   },
   invalidate(){dirty=true;},
-  dispose(){disposed=true;document.removeEventListener('visibilitychange',resume);entry?.dispose();observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();},
+  dispose(){disposed=true;document.removeEventListener('visibilitychange',resume);fitting?.dispose();entry?.dispose();observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();},
  };
 }

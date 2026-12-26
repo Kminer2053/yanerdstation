@@ -1,19 +1,19 @@
 import {storywayLink} from './commons-storyway.js';
 // The passport only reads earned stamps. Travel, rewards and photos still go
-// through the same game actions in both solo and shared rooms.
+// through the same actions, independently of network reconnections.
 const courses=[
  {stamp:'briefing',place:'staff-center',short:'안내센터',name:'맞이방 안내센터',
   task:'말 걸기',before:'역무원 앞에서 ',after:'를 눌러요.',arrival:'역무원에게 말을 걸어 보세요.'},
  {stamp:'rail-block',short:'철도블럭',name:'트레인메이츠',
-  task:'소품 받기',before:'',after:'로 철도블럭을 챙겨요.',arrival:'소품 받기를 눌러 철도블럭을 챙겨요.'},
+  task:'소품 받기',before:'',after:'를 눌러 철도블럭을 챙겨요.',arrival:'소품 받기를 눌러 철도블럭을 챙겨요.'},
  {stamp:'photo-hanjeongseon',short:'한정선',name:'한정선 매장 앞',
   task:'인증샷',before:'철도블럭을 들고 ',after:'을 찍어요.'},
  {stamp:'photo-stairs',short:'대계단',name:'선상통로 대계단',
   task:'인증샷',before:'계단 앞에서 철도블럭과 ',after:'을 찍어요.'},
  {stamp:'storyway',place:'storyway-center',short:'간식',name:'스토리웨이',
-  task:'소품 받기',before:'',after:'로 구운계란과 사이다를 챙겨요.',arrival:'소품 받기를 눌러 구운란사이를 받아요.'},
+  task:'소품 받기',before:'',after:'로 구운 계란과 사이다를 받아요.',arrival:'소품 받기를 눌러 구운란사이를 받아요.'},
  {stamp:'fourcuts',short:'인생네컷',name:'인생네컷',
-  task:'네컷사진 찍기',before:'',after:'를 눌러 캐릭터나 셀카로 네 장을 남겨요.',arrival:'네컷사진 찍기를 눌러 캐릭터나 셀카로 촬영하세요.'}
+  task:'네컷사진 찍기',before:'캐릭터나 셀카로 ',after:'에 도전해요.',arrival:'네컷사진 찍기를 눌러 캐릭터나 셀카로 촬영하세요.'}
 ];
 const $=id=>document.getElementById(id);
 const art=stamp=>'/assets/commons/passport/'+stamp+'.svg';
@@ -54,7 +54,7 @@ export function createPassport({places,goTo,closePanels,openBag,onNotice}){
   const b=book.getBoundingClientRect();
   if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)close();
  });
- function render({state,connected,busy,mode,moveLabel}){
+ function render({state,busy,mode,moveLabel}){
   const done=state.stamps.length,total=courses.length,finished=done===total;
   recommended=finished?0:courses.findIndex(c=>!state.stamps.includes(c.stamp));
   const next=courses[recommended];
@@ -66,10 +66,11 @@ export function createPassport({places,goTo,closePanels,openBag,onNotice}){
   $('passport-hud-open').setAttribute('aria-label','서울역 여행 여권 열기, 스탬프 '+count+', '+caption);
   const icon=$('passport-hud-icon'),url=art(next.stamp);
   if(icon.getAttribute?.('src')!==url)icon.src=url;
-  $('passport-mode').textContent=connected?'친구들과 함께하는 오늘의 여행':'나만의 서울역 여행';
+  $('passport-mode').textContent=finished?'여섯 곳의 추억을 모았어요':('다음 코스  ·  '+next.name);
   $('stamp-title').textContent=finished?'서울역 여행 완주!':'여행 스탬프';
   $('stamp-count').textContent=count;
-  $('passport-hint').textContent=finished?'여섯 곳의 스탬프를 모두 모았어요.':'그림을 누르면 코스 설명을 볼 수 있어요.';
+  $('stamp-track').style.setProperty?.('--earned',done/total*100+'%');
+  $('passport-hint').textContent=finished?'스탬프를 눌러 다시 찾아가 보세요.':'스탬프를 눌러 장소별 미션을 확인하세요.';
   book.dataset.finished=String(finished);
   stamps.replaceChildren();list.replaceChildren();
   courses.forEach((c,i)=>{
@@ -79,7 +80,7 @@ export function createPassport({places,goTo,closePanels,openBag,onNotice}){
    const status=complete?' complete':upNext?' is-next':'';
    const chip=element('button','passport-stamp'+status);
    chip.dataset.stamp=stamp;chip.type='button';
-   chip.setAttribute('aria-label',(i+1)+'번 '+name+(complete?', 스탬프 완료':upNext?', 다음 추천':'')+', 설명 보기');
+   chip.setAttribute('aria-label',(i+1)+'번 '+name+(complete?', 스탬프 완료':upNext?', 다음':'')+', 설명 보기');
    chip.setAttribute('aria-controls','course-'+stamp);
    chip.setAttribute('aria-pressed',String(upNext));
    const print=element('span','stamp-print');
@@ -89,12 +90,16 @@ export function createPassport({places,goTo,closePanels,openBag,onNotice}){
    const card=element('article','mission-card'+status);
    card.id='course-'+stamp;card.dataset.stamp=stamp;card.tabIndex=-1;
    const tile=element('div','mission-art');
-   tile.append(picture(stamp),element('span','mission-number',String(i+1).padStart(2,'0')));
+   const view=element('img','mission-view');
+   view.alt='';view.width=360;view.height=270;view.loading='lazy';view.decoding='async';
+   view.src='/assets/commons/passport/'+stamp+'.webp';
+   view.addEventListener('error',()=>{view.hidden=true});
+   tile.append(picture(stamp),view,element('span','mission-number',String(i+1).padStart(2,'0')));
    const content=element('div','mission-content'),heading=element('h3','mission-heading');
    heading.append(element('span','mission-floor',place?.floor==='3F'?'3층':'2층'),element('span','mission-title',name));
-   if(upNext||complete)heading.append(element('span','mission-status',complete?'완료':'추천'));
+   if(upNext||complete)heading.append(element('span','mission-status',complete?'완료':'다음'));
    const copy=element('p','mission-copy');
-   copy.append(element('span','',c.before),element('strong','','‘'+task+'’'),element('span','',c.after));
+   copy.append(element('span','',c.before),element('strong','',task),element('span','',c.after));
    content.append(heading,copy);
    const needsBlock=place?.requires==='rail-block';
    const hasBlock=state.inventory.includes('rail-block'),held=state.heldItem==='rail-block';

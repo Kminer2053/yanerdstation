@@ -44,6 +44,7 @@ export function createEntryPortrait(canvas,actorHeight,scene){
  canvas.addEventListener('pointermove',drag);
  canvas.addEventListener('lostpointercapture',up);
  return {
+  light(on){key.intensity=on?13:0},
   active:()=>!!pointer||changed,
   reduced:()=>calm.matches,
   compose(camera,desired,look,person,dt,paused){

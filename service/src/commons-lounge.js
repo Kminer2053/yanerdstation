@@ -1,5 +1,5 @@
-// Public presence shares a short-lived visual snapshot. The intent to play
-// together survives a lost snapshot. It ends on opt-out or a private session.
+// Everyone joins the same station. Admission requires one successful join.
+// Network loss suspends play without discarding the traveler's local passport.
 const endpoint='/api/commons/lounge';
 const headers=token=>({'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})});
 const empty=[];
@@ -48,7 +48,7 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
      if(current!==state){if(joining&&response.ok)release(result);return;}
      const now=clock();
      if(result.disabled===true){
-       stop();notify('함께 여행하기를 잠시 쉬고 있어요. 혼자 계속할 수 있어요.');return;
+       stop();notify('서울역 여행체험을 잠시 점검하고 있어요. 잠시 후 다시 접속해 주세요.');return;
      }
      if(!joining&&response.status===429&&result.retryAfterMs>0){
        state.next=now+Math.min(6000,result.retryAfterMs+120);return;
@@ -64,11 +64,11 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
        if(joining&&response.ok)release(result);
        stop();
        notify(response.status===409||response.ok&&result.version!==version?
-         '공간이 바뀌었어요. 함께 여행하려면 새로고침해 주세요.':'지금은 혼자 여행할 수 있어요. 여권은 그대로 유지됩니다.');
+         '서울역 공간이 갱신됐어요. 새로고침해 주세요.':'접속 정보를 확인하지 못했어요. 여권은 이 탭에 남아 있어요. 새로고침해 주세요.');
        return;
      }
      if(joining){state.id=result.id;state.token=result.token;}
-     state.peers=result.peers.filter(p=>p.id!==result.id).map(p=>({...p,publicGuest:true,receivedAt:now}));
+     state.peers=result.peers.filter(p=>p.id!==result.id).map(p=>({...p,receivedAt:now}));
      state.failures=0;state.last=data;state.at=now;state.next=now+1450;
      status(state,'joined',result.count??state.peers.length+1);
    }catch{
@@ -86,6 +86,12 @@ export function createLounge({version,getSelf,notify,onStatus,clock=()=>performa
    },
    leave:stop,
    get active(){return !!current;},
+   get connected(){return current?.phase==='joined';},
+   online(){
+     // Clear a network backoff, but do not jump a capacity wait or join
+     // before the user presses the ticket. Only a visible frame may send.
+     if(current?.phase==='reconnecting')current.next=0;
+   },
    update(now,hidden=document.hidden){
      const s=current;
      if(!s||hidden||s.busy||now<s.next)return;
