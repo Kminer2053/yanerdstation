@@ -342,7 +342,7 @@ body[data-entered=true] #commons .journey-hud #held-label{
  background:#ffdc92;color:#10283b;border:0;padding:4px 8px;font-weight:640;
 }
 body[data-entered=true] #commons #passport-hud-open:hover,
-body[data-entered=true] #commons :is(#open-room,.tools-toggle[aria-expanded=false],.play-actions>button:not(#jump)):hover{background:#122d47}
+body[data-entered=true] #commons :is(#open-room,.tools-toggle[aria-expanded=false],.play-actions>button:not(#jump,[aria-pressed=true])):hover{background:#122d47}
 body[data-entered=true] #commons #jump:hover{background:#ffe39e}
 body[data-entered=true] #commons .toolbar{top:var(--hud-row);right:var(--hud-edge)}
 body[data-entered=true] #commons .world-caption{padding:3px 5px 3px 10px;font-size:11px;font-weight:550}
@@ -436,7 +436,7 @@ body[data-entered=true] #commons.scenery > :is(.topbar,.toolbar,.floor-switch,.j
   #staff-dialog .staff-conversation {font-size:14px;min-height:0;margin:2px 0 0;padding-top:5px}
 }
 
-body[data-entered=true] #commons #run-toggle{touch-action:manipulation}
+body[data-entered=true] #commons #run-toggle{touch-action:manipulation;transition-property:transform}
 body[data-entered=true] #commons #run-toggle[aria-pressed=true]{
  background:#85efd2;color:#082b37;border-color:#c7fff1;box-shadow:0 0 0 2px #0e3744aa,0 3px 14px #15b19545
 }
