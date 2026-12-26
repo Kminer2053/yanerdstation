@@ -28,7 +28,7 @@ function fixture(){
    moving:false,travel:null,game:{stamps:['briefing']},invite:'private-link',photos:['local-only']};
  const events=[],notices=[];
  let now=100;
- const client=createLounge({version,getSelf:()=>me,onStatus:(...s)=>events.push(s),notify:s=>notices.push(s),clock:()=>now});
+ const client=createLounge({version,getSelf:()=>me,onStatus:(...s)=>events.push(s),notify:s=>notices.push(s),clock:()=>now,random:()=>0});
  return {me,client,events,notices,at:()=>now,step(ms,hidden=false){now+=ms;client.update(now,hidden);}};
 }
 const expectAction=(action,id)=>{
@@ -100,12 +100,16 @@ try{
  await respond(expectAction('sync','first'),ok());
  const before=structuredClone(me);
  step(6200,true);step(12000,true);quiet();step(1);
- expectAction('leave','first');quiet();
- assert(!client.active);assert.equal(t.notices.length,1);assert.deepEqual(me,before);
- assert.deepEqual(events.at(-1),['off',0]);
- client.leave();step(30000);quiet();
+ await respond(expectAction('sync','first'),{...ok(),count:18});
+ assert.deepEqual(events.at(-1),['joined',18]);
+ step(65_000,true);quiet();step(1);
+ assert.deepEqual(events.at(-1),['reconnecting',0]);
+ await respond(expectAction('join'),ok('returned',[friend],true),201);
+ assert(client.active);assert.equal(t.notices.length,0);assert.deepEqual(me,before);
+ assert.deepEqual(events.at(-1),['joined',2]);
+ client.leave();expectAction('leave','returned');step(30000);quiet();
 
- for(const [status,data] of [[429,{}],[503,{}],[410,{}],[409,{}],[201,{id:'first',version,peers:[]}],
+ for(const [status,data] of [[503,{disabled:true}],[410,{}],[409,{}],[201,{id:'first',version,peers:[]}],
    [201,{...ok('first',[],true),version:'other'}],[201,{...ok('first',[],true),peers:null}]]){
   const f=fixture(),initial=structuredClone(f.me);
   f.client.join();await respond(expectAction('join'),data,status);
@@ -118,7 +122,22 @@ try{
  const slow=expectAction('join');
  slow.opts.signal.addEventListener('abort',()=>slow.reject(Error('timed out')));
  assert.equal(alarms.size,1);alarms.values().next().value();await flush();
- assert(!timeout.client.active);assert.equal(timeout.notices.length,1);quiet();
+ assert(timeout.client.active);assert.equal(timeout.notices.length,0);quiet();
+ timeout.step(2999);quiet();timeout.step(1);
+ await respond(expectAction('join'),{},503);
+ timeout.step(5999);quiet();timeout.step(1);
+ await respond(expectAction('join'),ok('back',[],true),201);
+ assert.deepEqual(timeout.events.at(-1),['joined',1]);
+ timeout.client.leave();expectAction('leave','back');
+
+ const full=fixture();full.client.join();await respond(expectAction('join'),{},429);
+ assert.deepEqual(full.events.at(-1),['waiting',0]);
+ full.step(9999);quiet();full.step(1);
+ await respond(expectAction('join'),ok('seat',[],true),201);
+ assert.deepEqual(full.events.at(-1),['joined',1]);
+ full.client.leave();expectAction('leave','seat');
+ full.client.join();await respond(expectAction('join'),{},429);
+ full.client.leave();full.step(120_000);quiet();
 
  const retry=fixture();await enter(retry,[friend]);retry.me.moving=true;retry.step(1500);
  await respond(expectAction('sync','first'),{retryAfterMs:1900},429);
@@ -126,13 +145,21 @@ try{
  retry.step(1800);quiet();retry.step(400);
  await respond(expectAction('sync','first'),ok('first',[friend]));
  retry.step(1600);await respond(expectAction('sync','first'),{},410);
- expectAction('leave','first');assert(!retry.client.active);assert.deepEqual(retry.client.peers(),[]);
- assert.equal(retry.notices.length,1);quiet();
+ assert(retry.client.active);assert.deepEqual(retry.client.peers(),[]);
+ assert.equal(retry.notices.length,0);quiet();
+ retry.step(300);await respond(expectAction('join'),ok('second',[],true),201);
+ retry.step(6200);await respond(expectAction('sync','second'),{},401);
+ retry.step(300);await respond(expectAction('join'),ok('third',[],true),201);
+ assert.deepEqual(retry.events.at(-1),['joined',1]);retry.client.leave();expectAction('leave','third');
 
  const failure=fixture();await enter(failure,[friend]);failure.step(6200);
  expectAction('sync','first').reject(Error('offline'));await flush();
- expectAction('leave','first');assert(!failure.client.active);assert.equal(failure.notices.length,1);
- assert.deepEqual(failure.me.game.stamps,['briefing']);failure.step(6200);quiet();
+ assert.deepEqual(failure.events.at(-1),['reconnecting',0]);assert.deepEqual(failure.client.peers(),[]);
+ failure.step(3000);await respond(expectAction('sync','first'),ok('first',[friend]));
+ assert.deepEqual(failure.events.at(-1),['joined',2]);
+ assert.deepEqual(failure.me.game.stamps,['briefing']);
+ failure.step(6200);await respond(expectAction('sync','first'),{},503);
+ failure.client.leave();expectAction('leave','first');failure.step(60_000);quiet();
 
  const race=fixture();race.client.join();const lateJoin=expectAction('join');
  race.client.leave();assert(lateJoin.opts.signal.aborted);quiet();
@@ -148,7 +175,7 @@ try{
  assert.equal(race.notices.length,0);
  race.client.leave();expectAction('leave','last');quiet();
  assert.equal(alarms.size,0);
- console.log('PASS: lounge fallback, timeout, idle and moving cadence, 6.2s heartbeat, peer arrivals, retry, display-only payloads, hidden-tab expiry and late response isolation.');
+ console.log('PASS: public count, timeout, idle and moving cadence, visible retries, full station, hidden-tab rejoin, solo cancellation, display-only payloads, late response isolation.');
 }finally{
  Object.assign(globalThis,original);
 }

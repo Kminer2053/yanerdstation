@@ -40,15 +40,24 @@ const snapshot=async(db,room,now)=>((await db.prepare("SELECT id,x,z,yaw,pose,co
 const playerState=(p,now)=>({seq:p.seq,game:gameView(p.game_state),character:validTraveler(p.character)?p.character:DEFAULT_AVATAR_ID,position:[p.x,p.z],floor:p.floor,y:groundAt(indexes[p.floor],p.x,p.z),...(travelFor(p,now)?{travel:travelFor(p,now)}:{})});
 // Public presence is display-only. Its reserved ID is neither an invitation nor
 // an entry in commons_rooms. The solo passport never crosses this boundary.
-const LOUNGE='@lounge', LOUNGE_CAPACITY=6;
+const LOUNGE='@lounge', NEARBY_PLAYERS=5;
 const loungeFields=['action','version','character','color','floor','x','z','yaw','pose','heldItem'];
-async function loungePeers(db,now){
+async function loungeSnapshot(db,now,id,{floor,x,z}){
+ // The count spans both public floors. Return only this player and a small
+ // neighborhood, preferring visible travelers over people at the same spawn.
  const rows=await db.prepare(`
-  SELECT id,x,z,yaw,pose,color,floor,character,json_extract(game_state,'$.heldItem') AS heldItem,last_seen AS seenAt
-  FROM commons_players
-  WHERE room_id=? AND last_seen>? AND joined_at>? ORDER BY joined_at,id LIMIT ?
- `).bind(LOUNGE,now-IDLE,now-TTL,LOUNGE_CAPACITY).all();
- return rows.results.map(peer=>({...peer,y:groundAt(indexes[peer.floor],peer.x,peer.z)}));
+  WITH nearby AS (
+   SELECT id,x,z,yaw,pose,color,floor,character,game_state,last_seen,
+          (x-?)*(x-?)+(z-?)*(z-?) AS distance2
+   FROM commons_players WHERE room_id=? AND last_seen>? AND floor=?
+   ORDER BY (id=?) DESC, (distance2<=?) ASC, distance2, id LIMIT ?
+  )
+  SELECT id,x,z,yaw,pose,color,floor,character,json_extract(game_state,'$.heldItem') AS heldItem,last_seen AS seenAt,
+         (SELECT COUNT(*) FROM commons_players WHERE room_id=? AND last_seen>?) AS total
+  FROM nearby
+ `).bind(x,x,z,z,LOUNGE,now-IDLE,floor,id,.72**2,NEARBY_PLAYERS+1,LOUNGE,now-IDLE).all();
+ return {count:rows.results[0]?.total??0,
+  peers:rows.results.map(({total,...peer})=>({...peer,y:groundAt(indexes[peer.floor],peer.x,peer.z)}))};
 }
 async function lounge(request,db,v,now){
  const join=v.action==='join',leave=v.action==='leave';
@@ -75,16 +84,15 @@ async function lounge(request,db,v,now){
  }
  const display=[v.x,v.z,v.yaw,v.pose,v.color,v.floor,v.character,JSON.stringify({heldItem:v.heldItem})];
  if(join){
-  // Admission and both limits share one conditional insert, including for
-  // simultaneous arrivals. Cleanup can only touch expired public records.
+  // No timer or empty room to maintain. Reclaim abandoned public records
+  // on demand and share the existing admission limit with invitations.
   const [,inserted]=await db.batch([
-   db.prepare('DELETE FROM commons_players WHERE room_id=? AND (last_seen<=? OR joined_at<=?)').bind(LOUNGE,now-IDLE,now-TTL),
+   db.prepare('DELETE FROM commons_players WHERE room_id=? AND last_seen<=?').bind(LOUNGE,now-IDLE),
    db.prepare(`
     INSERT INTO commons_players (id,room_id,token_hash,joined_at,last_seen,seq,x,z,yaw,pose,color,floor,character,game_state)
     SELECT ?,?,?,?,?,0,?,?,?,?,?,?,?,?
-    WHERE (SELECT COUNT(*) FROM commons_players WHERE room_id=?)<?
-      AND (SELECT COUNT(*) FROM commons_players WHERE last_seen>?)<?
-   `).bind(id,LOUNGE,tokenHash,now,now,...display,LOUNGE,LOUNGE_CAPACITY,now-IDLE,limits.activePlayers)
+    WHERE (SELECT COUNT(*) FROM commons_players WHERE last_seen>?)<?
+   `).bind(id,LOUNGE,tokenHash,now,now,...display,now-IDLE,limits.activePlayers)
   ]);
   if(!inserted.meta.changes)return json({error:'함께 여행할 수 있는 인원이 가득 찼습니다.'},429);
  }else{
@@ -92,23 +100,21 @@ async function lounge(request,db,v,now){
   // Read timing details only on a rejected update, never return them to peers.
   const updated=await db.prepare(`
    UPDATE commons_players SET x=?,z=?,yaw=?,pose=?,color=?,floor=?,character=?,game_state=?,last_seen=?
-   WHERE id=? AND room_id=? AND token_hash=? AND joined_at>? AND last_seen>? AND last_seen<=?
-  `).bind(...display,now,id,LOUNGE,tokenHash,now-TTL,now-IDLE,now-limits.syncIntervalMs).run();
+   WHERE id=? AND room_id=? AND token_hash=? AND last_seen>? AND last_seen<=?
+  `).bind(...display,now,id,LOUNGE,tokenHash,now-IDLE,now-limits.syncIntervalMs).run();
   if(!updated.meta.changes){
-   const current=await db.prepare('SELECT last_seen,joined_at FROM commons_players WHERE id=? AND room_id=? AND token_hash=?').bind(id,LOUNGE,tokenHash).first();
+   const current=await db.prepare('SELECT last_seen FROM commons_players WHERE id=? AND room_id=? AND token_hash=?').bind(id,LOUNGE,tokenHash).first();
    if(!current)return denied();
-   if(current.last_seen<=now-IDLE||current.joined_at<=now-TTL){
-    return json({error:'함께 여행하는 시간이 끝났습니다.'},410);
-   }
+   if(current.last_seen<=now-IDLE)return json({error:'공용 공간에 다시 연결하세요.'},410);
    return json({error:'잠시 후 다시 연결하세요.',retryAfterMs:Math.max(1,current.last_seen+limits.syncIntervalMs-now)},429);
   }
  }
- return json({id,...(join?{token}:{}),version,peers:await loungePeers(db,now)},join?201:200);
+ return json({id,...(join?{token}:{}),version,...await loungeSnapshot(db,now,id,v)},join?201:200);
 }
 export async function commonsApi(request,env,now=Date.now()){
  const fixedClock=arguments.length>=3;
  const p=new URL(request.url).pathname;if(!p.startsWith('/api/commons/'))return null;
- if(env.COMMONS_DISABLED==='true')return json({error:'공유방 시험 운영이 일시 중지되었습니다.'},503);
+ if(env.COMMONS_DISABLED==='true')return json({error:'공유방 시험 운영이 일시 중지되었습니다.',disabled:true},503);
  if(!['/api/commons/join','/api/commons/sync','/api/commons/leave','/api/commons/lounge'].includes(p))return json({error:'지원하지 않는 요청입니다.'},404);
  if(request.method!=='POST')return json({error:'POST 요청만 허용합니다.'},405);
  if(request.headers.get('Origin')!==new URL(request.url).origin)return json({error:'같은 사이트에서만 공유방을 사용할 수 있습니다.'},403);
@@ -117,7 +123,7 @@ export async function commonsApi(request,env,now=Date.now()){
  try{
   const v=await body(request);if(!fixedClock)now=Date.now();
   if(p==='/api/commons/lounge'){
-   if(env.COMMONS_LOUNGE_DISABLED==='true')return json({error:'함께 여행하기를 잠시 쉬고 있습니다.'},503);
+   if(env.COMMONS_LOUNGE_DISABLED==='true')return json({error:'함께 여행하기를 잠시 쉬고 있습니다.',disabled:true},503);
    return await lounge(request,db,v,now);
   }
   if(p.endsWith('/join')){
@@ -126,7 +132,7 @@ export async function commonsApi(request,env,now=Date.now()){
    await db.batch([db.prepare('DELETE FROM commons_players WHERE id IN (SELECT id FROM commons_players WHERE last_seen<? LIMIT 1000)').bind(now-IDLE),db.prepare('DELETE FROM commons_rooms WHERE id IN (SELECT id FROM commons_rooms WHERE created_at<? LIMIT 100)').bind(now-DAY)]);
    const room=v.room||random(12);
    if(!v.room){
-    const added=await db.prepare('INSERT INTO commons_rooms (id,created_at,expires_at,scene_version) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM commons_rooms WHERE expires_at>?)<? AND (SELECT COUNT(*) FROM commons_rooms WHERE created_at>?)<? AND NOT EXISTS (SELECT 1 FROM commons_rooms WHERE created_at>?)').bind(room,now,now+TTL,version,now,limits.activeRooms,now-DAY,limits.newRoomsPerDay,now-5000).run();
+    const added=await db.prepare('INSERT INTO commons_rooms (id,created_at,expires_at,scene_version) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM commons_rooms WHERE expires_at>?)<? AND (SELECT COUNT(*) FROM commons_rooms WHERE created_at>?)<? AND NOT EXISTS (SELECT 1 FROM commons_rooms WHERE created_at>?) AND (SELECT COUNT(*) FROM commons_players WHERE last_seen>?)<?').bind(room,now,now+TTL,version,now,limits.activeRooms,now-DAY,limits.newRoomsPerDay,now-5000,now-IDLE,limits.activePlayers).run();
     if(!added.meta.changes)return json({error:'공유방 시험 운영 한도에 도달했습니다. 잠시 후 다시 시도하거나 초대 링크로 입장하세요.',retryAfterMs:5000},429);
    }
    const r=await db.prepare('SELECT id,expires_at,scene_version FROM commons_rooms WHERE id=? AND expires_at>?').bind(room,now).first();

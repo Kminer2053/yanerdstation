@@ -101,13 +101,17 @@ function pose(name){if(blocked())return;self.pose=name;poseUntil=performance.now
 function jump(){if(blocked()||performance.now()-jumpAt<700)return;jumpAt=performance.now();self.pose='idle';}
 function publicStatus(phase,count){
  const enabled=phase!=='off';
+ const pending={joining:'연결 중…',waiting:'입장 대기',reconnecting:'재연결 중'}[phase];
  $('lounge-switch').textContent=enabled?'혼자 여행으로 전환':'함께 여행하기';
- $('lounge-info').textContent=enabled?'최대 6명이 20분 동안 함께 여행해요. 여권은 이 탭에만 남아요.':'최대 6명이 20분 동안 함께 여행해요. 다른 여행자에게 캐릭터와 역 안의 위치가 보입니다.';
+ $('lounge-info').textContent=phase==='waiting'?'지금은 만원이에요. 여행을 계속하면 빈자리가 날 때 자동으로 연결해요.':
+   phase==='reconnecting'?'여행을 계속하세요. 연결이 돌아오면 다른 여행자가 다시 보여요.':
+   phase==='joined'?'지금 공용 서울역에 나를 포함해 '+count+'명이 있어요. 같은 층에서 가까운 여행자 다섯 명까지 보여요.':
+   '시간 제한 없이 다른 여행자를 만나요. 서로의 캐릭터와 역 안의 위치가 보여요.';
  if(!room){
-   $('connection').textContent=enabled?(phase==='joining'?'함께 여행 연결 중':'함께 여행 중'):'혼자 둘러보기';
-   $('open-room').textContent=enabled?(phase==='joining'?'연결 중…':'함께 '+count+'명'):(entered?'여행 모드':'친구 초대');
+   $('connection').textContent=enabled?(pending?'여행 중':'함께 여행 중'):'혼자 둘러보기';
+   $('open-room').textContent=enabled?(pending||(count===1?'접속 1명':'함께 '+count+'명')):(entered?'여행 모드':'친구 초대');
  }
- if(!enabled)remote.clear();
+ if(!enabled||pending)remote.clear();
  world?.invalidate();
 }
 function roomState(state){
@@ -267,7 +271,8 @@ function frame(now){
    if(Math.hypot(r.x-self.x,r.z-self.z)>.72&&!guides.some(g=>g.floor===r.floor&&Math.hypot(r.x-g.x,r.z-g.z)<.56))people.push(r);
    continue;
   }
-  alive.add(p.id);let r=remote.get(p.id);if(!r||r.floor!==p.floor){r={...p,y:p.y??groundAt(indexes[p.floor],p.x,p.z)};remote.set(p.id,r);}const gap=Math.hypot(r.x-p.x,r.z-p.z);r.x+=(p.x-r.x)*Math.min(1,dt*6);r.z+=(p.z-r.z)*Math.min(1,dt*6);r.y=p.y??groundAt(indexes[p.floor],p.x,p.z);r.yaw+=shortAngle(r.yaw,p.yaw)*Math.min(1,dt*7);r.color=p.color;r.character=p.character;r.heldItem=p.heldItem||'';r.pose=p.pose;r.moving=gap>.05;r.jump=p.pose==='jump'?.28:0;r.travel=p.travel?{...p.travel,receivedAt:p.receivedAt,fromFloor:Object.keys(hall.floors).sort((a,b)=>Math.abs(hall.floors[a].height-p.travel.path[0][1])-Math.abs(hall.floors[b].height-p.travel.path[0][1]))[0],toFloor:p.floor}:null;people.push(visualPerson(r,now));
+  alive.add(p.id);let r=remote.get(p.id);if(!r||r.floor!==p.floor){r={...p,y:p.y??groundAt(indexes[p.floor],p.x,p.z)};remote.set(p.id,r);}const gap=Math.hypot(r.x-p.x,r.z-p.z);r.x+=(p.x-r.x)*Math.min(1,dt*6);r.z+=(p.z-r.z)*Math.min(1,dt*6);r.y=p.y??groundAt(indexes[p.floor],p.x,p.z);r.yaw+=shortAngle(r.yaw,p.yaw)*Math.min(1,dt*7);r.color=p.color;r.character=p.character;r.heldItem=p.heldItem||'';r.pose=p.pose;r.moving=gap>.05;r.jump=p.pose==='jump'?.28:0;r.travel=p.travel?{...p.travel,receivedAt:p.receivedAt,fromFloor:Object.keys(hall.floors).sort((a,b)=>Math.abs(hall.floors[a].height-p.travel.path[0][1])-Math.abs(hall.floors[b].height-p.travel.path[0][1]))[0],toFloor:p.floor}:null;const peer=visualPerson(r,now);
+  if(Math.hypot(peer.x-people[0].x,peer.z-people[0].z)>.72||Math.abs(peer.y-people[0].y)>1.8)people.push(peer);
  }for(const id of remote.keys())if(!alive.has(id))remote.delete(id);
  people.push(...guides.filter(p=>p.floor===self.floor));
  const greeting=adventure?.stageGreeting(people,time);
@@ -327,16 +332,33 @@ async function boot(){
   raf=requestAnimationFrame(frame);if(invite)openRoom();
  }catch(e){$('loading-note').textContent=e.message||'이 기기에서 3D 공간을 준비하지 못했어요.';$('retry').hidden=false;}
 }
-$('solo-start').addEventListener('click',()=>{start();publicStatus('off',0);});
+$('solo-start').addEventListener('click',()=>{start();lounge.leave();publicStatus('off',0);});
 $('start').addEventListener('click',()=>{start();if(entered&&!room)lounge.join();});
 $('lounge-switch').addEventListener('click',()=>{
  if(!entered||room)return;
  $('room-dialog').close();
  if(lounge.active){lounge.leave();toast('혼자 여행으로 전환했어요.');}
- else lounge.join();
+ else{
+  if($('toast').textContent==='혼자 여행으로 전환했어요.'){
+   clearTimeout(toastTimer);$('toast').classList.remove('on');
+  }
+  lounge.join();
+ }
 });
 $('retry').addEventListener('click',()=>location.reload());$('open-room').addEventListener('click',openRoom);
-$('join-room').addEventListener('click',async()=>{const b=$('join-room');b.disabled=true;$('room-error').textContent='';try{await presence.join(invite,self.color);$('room-dialog').close();start();toast('공유방에 입장했어요. 초대 링크를 나눠 보세요.');}catch(e){$('room-error').textContent=e.message;}finally{b.disabled=false;}});
+$('join-room').addEventListener('click',async()=>{
+ const b=$('join-room'),resume=lounge.active;
+ b.disabled=true;$('lounge-switch').disabled=true;$('room-error').textContent='';
+ try{
+  // Free this player's public slot before an invitation uses the same quota.
+  if(resume)await Promise.race([lounge.leave(),new Promise(resolve=>setTimeout(resolve,1500))]);
+  await presence.join(invite,self.color);
+  $('room-dialog').close();start();toast('공유방에 입장했어요. 초대 링크를 나눠 보세요.');
+ }catch(e){
+  $('room-error').textContent=e.message;
+  if(resume&&!room)lounge.join();
+ }finally{b.disabled=false;$('lounge-switch').disabled=false;}
+});
 $('leave-room').addEventListener('click',()=>{presence.leave();$('room-dialog').close();toast('공유방에서 나왔어요. 혼자 산책을 계속할 수 있어요.');});
 $('copy-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('invite-link').value);toast('초대 링크를 복사했어요.');}catch{$('invite-link').select();toast('링크를 선택했어요. 복사해서 공유해 주세요.');}});
 PALETTE.forEach((c,i)=>{const b=document.createElement('button');b.style.background=c;b.setAttribute('aria-label','아바타 색상 '+(i+1));b.setAttribute('aria-pressed',String(i===0));b.addEventListener('click',()=>{if(room){toast('공유방을 나간 뒤 색상을 바꿀 수 있어요.');return;}self.color=i;for(const [j,el]of [...$('colors').children].entries())el.setAttribute('aria-pressed',String(i===j));world?.invalidate();});$('colors').append(b);});
