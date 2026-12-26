@@ -141,7 +141,14 @@
   <footer><button type="button" id="dress-reset">기본으로</button><button type="button" id="dress-save" class="primary">이 모습으로 저장 <span>✓</span></button></footer>
  </dialog>
  <dialog id="traveller-dialog"><div class="dialog-head"><span class="eyebrow">MEET YOUR TRAVELLER</span><button data-close-dialog="traveller-dialog" aria-label="캐릭터 선택 닫기">×</button></div><h2>오늘의 나를 골라요.</h2><p>기본 여행자를 고른 뒤 나만의 스타일로 꾸며보세요.</p><div id="traveller-characters" class="character-grid" role="group" aria-label="여행 캐릭터 선택"></div><button class="dress-link" type="button" id="travel-dress">직접 꾸미기 <span>↗</span></button><button class="primary" data-close-dialog="traveller-dialog">이 여행자로 계속하기</button></dialog>
- <dialog id="staff-dialog" class="staff-dialog"><div class="dialog-head"><span class="eyebrow">WELCOME TO SEOUL</span><button data-close-dialog="staff-dialog" aria-label="역무원 안내 닫기">×</button></div><span class="staff-portrait" aria-hidden="true">S₁</span><p class="staff-name" id="staff-name">서울역 안내센터 역무원</p><h2>오늘은 어디로 떠나세요?</h2><p>출발 전, 서울역에서 작은 여행은 어떠세요?<br>TRAIN MATES에서 철도블럭을 받아 두 포토스폿에서 사진을 찍어 보세요.</p><p>스토리웨이의 구운란사이도 챙겨 보시고요.<br>마지막으로 3층 인생네컷에서 오늘의 추억을 완성해요.</p><button id="staff-missions" class="primary">여행 여권 펼치기 →</button></dialog>
+ <dialog id="staff-dialog" class="staff-dialog" aria-labelledby="staff-name" aria-describedby="staff-line">
+  <div class="staff-greeting-head">
+   <span id="staff-name">서울역 안내센터 역무원</span>
+   <button id="staff-missions" class="primary" autofocus>여권 펼치기 ↗</button>
+   <button data-close-dialog="staff-dialog" aria-label="역무원 안내 닫기">×</button>
+  </div>
+  <p class="staff-conversation" aria-live="polite" aria-atomic="true"><b id="staff-speaker">역무원</b> <span id="staff-line">어서 오세요!</span></p>
+ </dialog>
  <dialog id="storyway-plus" aria-labelledby="plus-title">
    <div class="dialog-head"><span class="eyebrow">STORYWAY PLUS</span><button data-close-dialog="storyway-plus" aria-label="스토리웨이플러스 닫기">×</button></div>
    <h2 id="plus-title"></h2><p class="plus-note"></p>

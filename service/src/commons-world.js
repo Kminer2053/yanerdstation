@@ -196,8 +196,8 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    else if(self.inTransit){
     desired.set(self.x,(self.y||0)+1.55,self.z);look.set(self.x+Math.sin(self.yaw)*2,(self.y||0)+1.4,self.z-Math.cos(self.yaw)*2);
    }else{
-    let d=distance;const yaw=Number.isFinite(self.cameraYaw)?self.cameraYaw:self.yaw;
-    for(let r=.6;r<=distance;r+=.3){const x=self.x-Math.sin(yaw)*r,z=self.z+Math.cos(yaw)*r;if(!validPoint(index,x,z)){d=Math.max(.6,r-.25);break;}}
+    const maxD=self.greetingDistance??distance;let d=maxD;const yaw=Number.isFinite(self.cameraYaw)?self.cameraYaw:self.yaw;
+    for(let r=.6;r<=maxD;r+=.3){const x=self.x-Math.sin(yaw)*r,z=self.z+Math.cos(yaw)*r;if(!validPoint(index,x,z)){d=Math.max(.6,r-.25);break;}}
     unsettled=walkCamera.place({camera,desired,look,self,time,dt,distance:d,clip:cameraCollision.clip,ceilingAt,snap:snapCamera});
    }
    if(overview||self.inTransit||options.first){
@@ -220,7 +220,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    // Auto measures only continuous play. A deliberate frame cap is reserved
    // for the manual lightweight setting, so faster phones can upgrade again.
    if(quality.sample(time,!overview&&!document.hidden&&!showingDialog&&(active||unsettled||animate)))resize();
-   if((active||unsettled||dirty||animate)&&(options.quality!=='eco'||time-lastDraw>.031||time<lastDraw)){
+   if((active||actors.animating||unsettled||dirty||animate)&&(options.quality!=='eco'||time-lastDraw>.031||time<lastDraw)){
      draw(time,self);renderCount++;dirty=false;
    }
    if(!lastStats)lastStats=time;

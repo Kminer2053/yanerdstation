@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import {GAME_STAMPS} from '../src/commons-game-core.js';
+import {createGreeting,greetingLine,greetingPair} from '../src/commons-greeting.js';
+
+const traveler=Object.freeze({self:true,x:4,z:16,yaw:-.04,cameraYaw:.26,pitch:-.12,pose:'idle'});
+const guide=Object.freeze({id:'staff-center',npcRole:'staff',x:4,z:14,yaw:2.7,pose:'idle'});
+const peer=Object.freeze({...guide,id:'peer',npcRole:undefined});
+
+const [asking,waiting]=greetingPair(traveler,guide,2);
+assert.equal(asking.pose,'bow');
+assert.equal(asking.talking,true);
+assert.equal(waiting.pose,'idle');
+assert.equal(waiting.talking,false);
+assert.ok(Math.abs(asking.yaw)<1e-6&&Math.abs(waiting.yaw-Math.PI)<1e-6);
+assert.equal(greetingPair(traveler,guide,1)[1].pose,'wave');
+assert.equal(greetingPair(traveler,guide,4)[1].talking,true);
+assert.equal(greetingPair(traveler,guide,7)[1].talking,false);
+assert.ok(Math.abs(greetingPair(traveler,guide,3,{first:true})[0].cameraYaw)<1e-6);
+assert.equal(greetingPair(traveler,guide,2,{reduced:true})[0].pose,'idle');
+assert.equal(greetingPair(traveler,guide,.7,{reduced:true})[1].talking,false);
+const [coincident]=greetingPair(traveler,{...guide,x:traveler.x,z:traveler.z},2);
+assert.ok(Number.isFinite(coincident.yaw));
+const [cross]=greetingPair({...traveler,yaw:-3.12},{...guide,x:4.01,z:18},2);
+assert.ok(Math.abs(cross.yaw+3.12)<.05,'short turn across the ±π boundary');
+assert.equal(greetingLine(.1).speaker,'역무원');
+assert.equal(greetingLine(2).speaker,'나');
+assert.equal(greetingLine(0,[],true).text,greetingLine(4).text);
+for(const [i,word] of ['트레인메이츠','한정선','선상통로','스토리웨이','인생네컷','여섯'].entries()){
+ assert.ok(greetingLine(4,GAME_STAMPS.slice(0,i+1)).text.includes(word));
+}
+
+const dialog={open:false,showModal(){this.open=true},close(){this.open=false}};
+const name={},speaker={},line={},world={invalidate(){}};
+const chat=createGreeting({world,dialog,name,speaker,line});
+const place={id:guide.id,name:'맞이방 안내센터 역무원'};
+const cast=()=>[traveler,peer,guide];
+chat.open(place,100,['briefing']);
+assert.equal(dialog.open,true);
+assert.equal(name.textContent,place.name);
+const people=cast();
+assert.equal(chat.stage(people,101),true);
+assert.equal(people[2].pose,'wave');
+assert.equal(people[1],peer);
+assert.equal(traveler.pose,'idle');
+assert.equal(guide.pose,'idle');
+chat.stage(cast(),102);
+assert.equal(speaker.textContent,'나');
+assert.equal(chat.stage(cast(),108),false,'idle while waiting for the player');
+assert.ok(line.textContent.includes('트레인메이츠'));
+dialog.close();
+assert.equal(chat.stage(cast(),109),true);
+assert.equal(chat.stage(cast(),109.6),false);
+chat.open(place,200,['briefing','rail-block']);
+chat.stage(cast(),204);
+assert.ok(line.textContent.includes('한정선'));
+assert.equal(chat.stage([traveler,peer],205),false);
+assert.equal(dialog.open,false,'stale guide removed on floor change');
+chat.open(place,210,['briefing']);
+dialog.close();
+assert.equal(chat.stage([{...traveler,moving:true},guide],211),false,'walking takes priority');
+chat.open(place,220,['briefing']);
+chat.stop();
+assert.equal(dialog.open,false);
+assert.equal(chat.stage(cast(),221),false);
+console.log('PASS — staff greeting, framing, cues, six mission hints, reduced motion, cancel and re-entry');

@@ -336,8 +336,9 @@ export function createTravelers({scene,hall,index,indexes,low=false}){
   const contact=batch('shadow',new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),5,shade);
   const matrix=new T.Matrix4(), rotation=new T.Quaternion(), euler=new T.Euler(0,0,0,'YXZ');
   const translation=new T.Vector3(), scale=new T.Vector3(), tint=new T.Color();
-  let x,y,z,turn,c,s,h,coverage;
+  let x,y,z,turn,c,s,h,coverage,upperShift=0;
   function put(m,color,u,v,w,a,b,d,rx=0,ry=0,rz=0){
+    u+=upperShift;
     translation.set(x+h*(u*c+w*s), y+h*v, z+h*(w*c-u*s));
     rotation.setFromEuler(euler.set(rx,ry+turn,rz));
     scale.set(a*h,b*h,d*h);
@@ -357,20 +358,28 @@ export function createTravelers({scene,hall,index,indexes,low=false}){
     turn=p.turn;c=cos(turn);s=sin(turn);
     const close=p.sq<(lite?10:17)**2;
     const {cycle,gain}=p;
-    const step=cos(TAU*cycle)*gain;
+    // Shift the torso towards the planted foot. Do not shift the shoes
+    // or the route itself. Let an unoccupied arm follow the shoulder.
+    const step=cos(TAU*cycle)*gain,weight=sin(TAU*cycle)*gain;
+    const idle=(1-gain)*sin(time*(.77+.04*(p.id%7))+p.id*2.39);
+    const sway=-.028*weight+.013*idle;
+    const armSwing=cos(TAU*cycle-.13)*gain;
+    const shoulderTurn=(p.rolling?.05:.092)*armSwing;
+    const bagSide=.35+.012*weight;
     const breath=sin(time*1.95+p.id)*.0038;
     const hip=.942-.031*gain-.043*step*step;
     const top=hip+breath, width=p.width;
     const phone=p.phone, long=p.id%5===2, cap=p.id%7===3;
     put(contact,0,0,.012,.02,1.32,1,1.08);
     if(!lite&&ix.floor==='2F')put(contact,0,-.66*c+.42*s,.012,-.66*s-.42*c,.62,1,2.38,0,1.006-turn);
-    put(long?longCoat:coat,p.coat,0,top,0,width,1,1,-.025*gain);
-    put(oval,p.pants,0,hip-.009,0,.171,.104,.124);
+    put(oval,p.pants,sway*.5,hip-.009,0,.171,.104,.124);
+    upperShift=sway;
+    put(long?longCoat:coat,p.coat,0,top,0,width,1,1,-.025*gain,shoulderTurn,-sway*.45);
 
     put(oval,p.skin,0,top+.55,-.031,.063,.095,.068);
     const hy=top+.678,hz=-.046-.025*gain-(phone?.04:0);
     const tilt=phone?-.35:(!p.walks?(.093+.05*sin(time*.7+p.id)):.024);
-    const glance=sin(time*.71+p.id)*.18;
+    const glance=sin(time*(.57+.05*(p.id%6))+p.id)*.17+.035*weight;
     put(head,p.skin,0,hy,hz,1,1,1,tilt,glance);
     put(crown,p.hair,0,hy,hz,.99,1,1,tilt,glance);
     if(long)put(oval,p.hair,0,hy-.074,hz+.077,.117,.195,.077);
@@ -397,29 +406,30 @@ export function createTravelers({scene,hall,index,indexes,low=false}){
       put(pack,dark,0,top+.204,.289,.234,.157,.059);
       for(const sign of [-1,1])put(box,p.bag,sign*.133,top+.33,-.12,.039,.327,.027,-.12,0,sign*.061);
     }
+    upperShift=0;
     for(const side of [-1,1]){
       // Inverse-kinematics knees. During stance the sole travels backwards
       // at the exact walking speed, keeping it planted in world space.
       const phase=(cycle+(side>0?.5:0))%1;
       const swing=Math.max(0,phase*2-1);
       const footZ=gain*.3325*(phase<.5?phase*4-1:cos(swing*Math.PI))+.052*side*(1-gain);
-      const lift=.145*sin(swing*Math.PI)*gain, ankle=.093+lift;
+      const lift=.111*sin(swing*Math.PI)**2*gain, ankle=.093+lift;
       const v=hip-ankle, length=hypot(v,footZ), bend=sqrt(Math.max(0,.429**2-length**2/4));
       const kneeY=(hip+ankle)/2-bend*footZ/length, kneeZ=footZ/2-bend*v/length;
       const u=side*.097;
-      bone(u,hip,0,u,kneeY,kneeZ,.091,p.pants);
+      bone(u+sway*.5,hip,0,u,kneeY,kneeZ,.091,p.pants);
       bone(u,kneeY,kneeZ,u,ankle,footZ,.075,p.pants);
       put(boot,p.id%3?dark:sole,u,lift,footZ,1,1,1,-lift*1.5);
       if(close)put(box,sole,u,lift+.012,footZ-.051,.104,.021,.277,-lift*1.5);
       put(contact,0,u,.016,footZ-.051,.39,1,.52);
       const pull=side>0&&p.rolling, read=phone&&side<0;
-      const sh=side*.193*width, elbow=side*.24*width;
-      const reach=pull?.28:read?-.351:-step*side*.225-.075;
+      const sh=side*.193*width+sway, elbow=side*.24*width+sway*.78;
+      const reach=pull?.28:read?-.351:-armSwing*side*.225-.075;
       const wristY=pull?.956:read?top+.373:top-.139+.058*step*step;
-      const wristX=read?-.115:pull?.35:side*.259;
+      const wristX=read?-.115:pull?bagSide:side*.259+sway*.62;
       const elbowZ=read?-.064:pull?.156:reach*.46+.058;
       if(close)put(oval,p.coat,sh*.938,top+.421,-.018,.084,.091,.097);
-      bone(sh,top+.439,-.018,elbow,top+.142,elbowZ,.076,p.coat);
+      bone(sh,top+.439,-.018-side*.20*shoulderTurn,elbow,top+.142,elbowZ,.076,p.coat);
       bone(elbow,top+.142,elbowZ,wristX,wristY,reach,.065,p.coat);
       put(oval,p.skin,wristX,wristY-.025,reach,.041,.073,.046);
       if(read){
@@ -428,14 +438,14 @@ export function createTravelers({scene,hall,index,indexes,low=false}){
       }
     }
     if(p.rolling){
-      put(pack,p.bag,.35,.316,.516,.336,.485,.238,-.365);
-      put(contact,0,.35,.014,.607,.635,1,.51);
+      put(pack,p.bag,bagSide,.316,.516,.336,.485,.238,-.365);
+      put(contact,0,bagSide,.014,.607,.635,1,.51);
       for(const side of [-1,1]){
-        put(box,0xa7a8ad,.35+.064*side,.704,.372,.013,.477,.013,-.365);
-        put(oval,dark,.35+.119*side,.055,.61,.028,.053,.053);
+        put(box,0xa7a8ad,bagSide+.064*side,.704,.372,.013,.477,.013,-.365);
+        put(oval,dark,bagSide+.119*side,.055,.61,.028,.053,.053);
       }
-      put(box,dark,.35,.929,.28,.172,.031,.035);
-      if(close)for(let i=-2;i<=2;i++)put(box,p.bag,.35+.054*i,.355,.628,.021,.383,.018,-.365);
+      put(box,dark,bagSide,.929,.28,.172,.031,.035);
+      if(close)for(let i=-2;i<=2;i++)put(box,p.bag,bagSide+.054*i,.355,.628,.021,.383,.018,-.365);
     }
   }
 

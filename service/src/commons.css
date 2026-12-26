@@ -392,3 +392,46 @@ body[data-entered=true] #commons.scenery > :is(.topbar,.toolbar,.floor-switch,.j
  border-radius:12px;color:#fff;padding:12px 16px;font-size:13px;font-weight:600;
  width:max-content;max-width:88vw;text-align:center;pointer-events:none;
 }
+
+/* The conversation stays below the two travellers. Keep the 3D view sharp. */
+#staff-dialog {
+  inset:auto 0 max(21px, env(safe-area-inset-bottom)) 0;
+  margin:0 auto;
+  width:min(530px, calc(100vw - 28px));
+  max-width:none;
+  max-height:calc(100dvh - 32px);
+  border-radius:19px;
+  padding:9px 14px 16px;
+  background:#fffdf4;
+  color:#173f38;
+  box-shadow:0 9px 42px #031f3540;
+  font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+#staff-dialog::backdrop {
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  background:linear-gradient(transparent 60%,#001c3144);
+}
+.staff-greeting-head {display:flex;align-items:center;gap:5px}
+#staff-name {margin-right:auto;font-size:13px;font-weight:650;word-break:keep-all}
+.staff-greeting-head button {min-width:44px;min-height:44px;padding:0;border:0}
+.staff-greeting-head [data-close-dialog] {background:transparent;font-size:23px}
+#staff-missions {width:auto;margin:0;white-space:nowrap;font-size:13px;padding:0 13px;border-radius:13px}
+#staff-dialog .staff-conversation {
+  display:flex;align-items:baseline;gap:10px;
+  margin:6px 0 0;padding-top:10px;border-top:1px solid #dbe3da;
+  min-height:3.8em;line-height:1.48;color:#173f38;font-size:16px;
+  font-weight:550;word-break:keep-all;
+}
+#staff-speaker {flex:none;color:#146555;font-size:13px}
+#commons:has(~ #staff-dialog[open]) :is(#move-pad,#play-actions,#name-labels,#toast,#connection-prompt,.world-caption,.journey-hud,.toolbar) {visibility:hidden}
+@media(max-width:460px){
+  #staff-dialog {padding:6px 10px 10px;bottom:max(10px, env(safe-area-inset-bottom))}
+  #staff-dialog .staff-conversation {font-size:15px;gap:7px;margin-top:4px}
+  #staff-name {font-size:12px}
+  #staff-missions {padding:0 9px}
+}
+@media(max-height:480px) and (min-width:560px){
+  #staff-dialog {bottom:max(6px, env(safe-area-inset-bottom));padding:6px 10px 8px;width:min(700px,calc(100vw - 36px))}
+  #staff-dialog .staff-conversation {font-size:14px;min-height:0;margin:2px 0 0;padding-top:5px}
+}
