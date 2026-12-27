@@ -41,11 +41,13 @@ yanerdstation/
 
 | 경로 | 가져온 소스 |
 | --- | --- |
-| `service/` | 서울역·랜딩 운영 Sites v99, `2e6da3d70dd84e40471dd710c5ef8884bea8bef5` |
+| `service/` | 서울역·랜딩 운영 Sites v112, `8470d726c2b9f7eb95ba877b5e7f1e99939a553f` |
 | `toolkit/` | 편집기 운영 Sites v26, `caaed434443036f264f9d78ac6b0936917e6dbf3` |
 | `demo/` | 2026년 11월 8일 기능 시연 편집본, 1280×720·30fps |
 
 이 저장소는 2026 공공 AI 대전환 챌린지 제출 후 정리한 통합판입니다. 운영 기준과 공개본의 차이는 [통합 기록](./docs/source-baseline.md)에 적었습니다.
+
+배포 전 테스트와 요청 제한, 오류 기록을 확인하는 방법은 [서울역 여행체험 보안·운영 점검](./docs/commons-public-controls.md)을 참고하세요.
 
 ## 로컬 실행
 

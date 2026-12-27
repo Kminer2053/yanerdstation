@@ -38,7 +38,7 @@ async function loungeSnapshot(db,now,id,{floor,x,z}){
  return {count:rows.results[0]?.total??0,
   peers:rows.results.map(({total,...peer})=>({...peer,y:groundAt(indexes[peer.floor],peer.x,peer.z)}))};
 }
-async function lounge(request,db,v,now){
+async function lounge(request,db,v,now,gate){
  const join=v.action==='join',leave=v.action==='leave';
  const allowed=leave?['action','id']:join?loungeFields:[...loungeFields,'id'];
  if((!join&&!leave&&v.action!=='sync')||(!join&&!playerId(v.id))||Object.keys(v).some(k=>!allowed.includes(k))){
@@ -53,6 +53,8 @@ async function lounge(request,db,v,now){
    return json({error:'여행자의 모습과 위치를 확인하세요.'},400);
   }
  }
+ const blocked=gate?.(v.action);
+ if(blocked)return blocked;
  const token=join?random(32):request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
  const denied=()=>json({error:'여행자 연결 정보를 확인하세요.'},401);
  if(!token)return denied();
@@ -89,7 +91,7 @@ async function lounge(request,db,v,now){
  }
  return json({id,...(join?{token}:{}),version,...await loungeSnapshot(db,now,id,v)},join?201:200);
 }
-export async function commonsApi(request,env,now){
+export async function commonsApi(request,env,now,gate){
  const {pathname,origin}=new URL(request.url);
  if(!pathname.startsWith('/api/commons/'))return null;
  if(pathname!=='/api/commons/lounge')return json({error:'지원하지 않는 요청입니다.'},404);
@@ -102,6 +104,6 @@ export async function commonsApi(request,env,now){
  let v;
  try{v=await body(request);}
  catch(e){return json({error:e.status?e.message:'요청 형식을 확인하세요.'},e.status||400);}
- try{return await lounge(request,env.DB,v,now??Date.now());}
+ try{return await lounge(request,env.DB,v,now??Date.now(),gate);}
  catch{return json({error:'멀티플레이 연결이 지연되고 있습니다.'},503);}
 }
