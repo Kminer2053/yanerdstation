@@ -43,6 +43,10 @@ v108에서는 [원본 3D 서울역 7·8번 타는 곳 앞](https://seoul.yanerds
 
 두 화면은 `service/src/station-passage.js`의 하늘·선로·빛 효과와 `service/src/commons-environment.js`의 시간 계산을 공유합니다. 원본 지도는 선상통로에 다가가면 지붕 그림자용 자료만 추가로 읽습니다. 건축 모델을 교체했다면 `service/`에서 `node tools/build-passage-shadow.mjs`로 투영 자료를 다시 만들고 `node tools/build-passage-shadow.mjs --check`와 `node tools/test-station-passage.mjs`를 실행합니다.
 
+v109에서는 [서울역 여행체험](https://seoul.yanerdstation.kr/commons/)의 선상통로 천창과 승강장 지붕, 철골, 계단 및 선로에 서울역 원본 공간자료를 적용했습니다. 여행 여권에서 선상통로 대계단으로 이동해 7·8번 타는 곳 쪽을 바라보면 확인할 수 있습니다. 1층은 위에서 보이는 배경으로 쓰며 이동 범위는 기존 2·3층입니다.
+
+추가 모델은 선상통로에 접근할 때 불러옵니다. 불러오기에 실패하면 기존 경량 모델을 유지합니다. `service/`에서 `node tools/test-commons-passage.mjs`를 실행하면 모델 호환성, 원본 재질의 반복 좌표와 시야를 검사할 수 있습니다. 원본 수집 자료가 있는 개발 환경에서는 `node tools/build-commons-architecture.mjs /path/to/catalog-workspace --passage --check`로 배포 파일과 대조할 수 있습니다.
+
 ## 두 원격에 변경 반영
 
 GitHub의 `main`을 통합 기준으로 사용합니다. 첫 설정에서 공공 GitLab 원격을 추가합니다.

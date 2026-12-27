@@ -20,7 +20,7 @@ export function createLight(ctx, initialLow=false){
     minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true});
   const reflected=new T.PerspectiveCamera(),matrix=new T.Matrix4(),forward=new T.Vector3();
   const originals=new Map(),hidden=new Map(),ground=new Set([floor,...shells.filter(o=>o.userData.kind==='floors')]);
-  const maskSources=[...shells.filter(o=>o.userData.kind!=='floors'),...customWorld.meshes,roof];
+  const maskSources=[...shells.filter(o=>o.userData.kind!=='floors'),...customWorld.meshes,roof].map(({geometry})=>({geometry}));
   const dir=new T.Vector3(.9,1,.57);
   const ribbon=screens.meshes.find(m=>m.userData.surfaceId==='media-ribbon');
   const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -87,7 +87,7 @@ export function createLight(ctx, initialLow=false){
     if(originals.has(o))return;
     const m=o.material;
     const replacement=new T.ShaderMaterial({uniforms:{...shared,imageMap:uniform(m.map||null),mapped:uniform(!!m.map),tint:uniform(m.color),
-        kind:uniform(kind),opacity:uniform(m.opacity),
+        kind:uniform(kind),filler:uniform(o===floor),opacity:uniform(m.opacity),
         wallSurface:uniform(o.name.endsWith(':walls')||(!o.name&&o.renderOrder===1))},vertexShader:surfaceVS,fragmentShader:surfaceFS,
         transparent:m.transparent,depthWrite:m.depthWrite,side:m.side,polygonOffset:m.polygonOffset,
         polygonOffsetFactor:m.polygonOffsetFactor,polygonOffsetUnits:m.polygonOffsetUnits});

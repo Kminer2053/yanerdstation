@@ -1,6 +1,7 @@
 import {createWalkCamera} from './commons-walk-camera.js';
 import {createCommonsQuality} from './commons-render-quality.js';
 import {travelLighting} from './commons-environment.js';
+import {createPassage,passageDetails} from './commons-passage.js';
 import {createHorizon} from './commons-horizon.js';
 import {createFittingLens} from './commons-fitting.js';
 import {createEntryPortrait} from './commons-welcome.js';
@@ -81,7 +82,8 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  const savedEye=new T.Vector3(),savedRotation=new T.Quaternion();
  const sight=new T.Vector3(),projected=new T.Vector3(),detailRayEnd=new T.Vector3(),detailRayHit=new T.Vector3();let detailFocus=null,detailFocusAt=-10;
  const customWorld=await createCustomWorld({scene,custom,onChange:()=>dirty=true});
- const details=createDetailStreaming({scene,renderer,hall:{...hall,facades:[...hall.facades,...custom.photos]},architecture,shells,mobile,onChange:()=>dirty=true});
+ const passage=createPassage({scene,shells,architecture,renderer,onChange:()=>dirty=true});
+ const details=createDetailStreaming({scene,renderer,hall:{...hall,facades:[...hall.facades,...custom.photos]},architecture:passageDetails(architecture),shells,mobile,onChange:()=>dirty=true});
  const screens=await createCommonsScreens(scene,hall,()=>dirty=true);
  const signs=await createTicketSigns(scene);
  let scenery=false;
@@ -111,6 +113,7 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
  function draw(time,self,photo=false){
    renderer.info.reset();
    horizon.view(overview,quality.low);
+   passage.update(camera,overview,lighting);
    const guides=(scenery||fitting)?scene.children.filter(o=>o.visible&&(o.name==='walking-route'||o.name.startsWith('commons-connection-'))):[];
    for(const guide of guides)guide.visible=false;
    try{
@@ -290,6 +293,6 @@ export async function createCommonsWorld({host,hall,architecture,custom,indexes,
    return positions;
   },
   invalidate(){dirty=true;},
-  dispose(){disposed=true;skyMap.dispose();document.removeEventListener('visibilitychange',resume);fitting?.dispose();entry?.dispose();observer.disconnect();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();},
+  dispose(){disposed=true;skyMap.dispose();document.removeEventListener('visibilitychange',resume);fitting?.dispose();entry?.dispose();observer.disconnect();passage.dispose();style.dispose();signs.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);routeDisplay.dispose();cameraCollision.dispose();screens.dispose();markers.dispose();customWorld.dispose();details.dispose();actors.dispose();pointCloud.geometry.dispose();pointCloud.material.dispose();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});renderer.dispose();renderer.domElement.remove();},
  };
 }

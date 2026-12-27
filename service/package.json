@@ -8,7 +8,7 @@
     "start": "node tools/dev_server.mjs",
     "dev:collab": "vite --host 127.0.0.1 --port 4174",
     "build": "node tools/build-commons-selfie-worker.mjs && node tools/build-commons.mjs && node tools/build-commons-custom.mjs && node tools/build-commons-screens.mjs && vite build",
-    "test:commons": "node tools/test-commons-coplanar-uv.mjs && node tools/test-commons.mjs && node tools/test-commons-custom.mjs && node tools/test-commons-camera-collision.mjs",
+    "test:commons": "node tools/test-commons-coplanar-uv.mjs && node tools/test-commons.mjs && node tools/test-commons-custom.mjs && node tools/test-commons-camera-collision.mjs && node tools/test-commons-passage.mjs",
     "preview:commons": "node tools/commons-preview.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4175",
     "supabase:prepare": "node tools/prepare_supabase_catalog.mjs",

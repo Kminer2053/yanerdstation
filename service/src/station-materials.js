@@ -67,6 +67,7 @@ uniform float level;
 uniform bool inMirror;
 uniform sampler2D screenLight;
 uniform float kind;
+uniform bool filler;
 uniform sampler2D occlusion;
 uniform sampler2D stone;
 uniform sampler2D peopleShadow;
@@ -127,6 +128,8 @@ void main(){
   float r=length(q),u=atan(q.x,q.y)*152.7;
   float y=p.y, depth=length(p-cameraPosition);
   if(inMirror&&y<level-.04)discard;
+  // Let the registered platform edge end the floor before the tracks.
+  if(filler&&p.z>63.8&&p.x> -53.&&p.x<56.)discard;
   float hallEdge=band(p.x,-52.,78.,8.)*band(p.z,-25.,35.,6.);
   float deck=y>=6.06?6.124:0.;
   vec3 lightDir=lightDirection(p);
@@ -250,7 +253,7 @@ void main(){
     }else if(kind==2. && y>17.45){
       float rim=pow(1.-abs(dot(n,ray)),2.);
       col=mix(vec3(.014,.031,.057),vec3(.37,.425,.49),smoothstep(.034,.46,albedo.g))*(lit+amb*.42+.35*sunlight()*facing)+rim*vec3(.07,.085,.11);
-    }else if(n.y<-.8&&((y>3.45&&y<6.2)||(y>8.9&&y<11.6))){
+    }else if(n.y<-.8&&p.z<39.5&&((y>3.45&&y<6.2)||(y>8.9&&y<11.6))){
       vec2 tile=p.xz/1.35;
       float grid=max(lineAA(tile.x,.006),lineAA(tile.y,.006));
       float bulb=length((fract(tile/2.)-.5)*2.7);

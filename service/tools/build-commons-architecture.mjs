@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import {createRequire} from 'node:module';
 import {retiredWhole,retiredTriangle,visibleFragments,clipPolygon,retirementFiles} from './point-retirement.mjs';
 import {restoreStorywayFront} from './restore-commons-storyway-front.mjs';
+import {createPassagePack} from './commons-passage-pack.mjs';
 
 const root=path.resolve(process.argv[2]||'..');
 const hall=JSON.parse(fs.readFileSync('public/data/commons/hall.json','utf8'));
@@ -42,7 +43,8 @@ function groupFor(floor,kind){
 }
 const counters={tilesScanned:0,tilesDecoded:0,sourceTriangles:0,outsideTriangles:0,hiddenModelTriangles:0,retiredTriangles:0,visibleTriangles:0,degenerateTriangles:0,duplicateTriangles:0,texturedTriangles:0,untexturedTriangles:0,repeatAverageTriangles:0};
 const sources=[],modelSummary=new Map(),textureSources=new Map(),barrierMaps=new Map(navigationFloors.map(floor=>[floor,new Map()]));
-const isModelAllowed=(p,id)=>['2F','3F','4F','RF'].includes(p.batchTable.FLOOR?.[id])&&/^(?:F0[1-4])(?:PL|CL|FL|WL|DR|FC|MV|WN|WD)/.test(p.batchTable.MODEL_NAME?.[id]||'');
+const passage=process.argv.includes('--passage')?createPassagePack():null;
+const isModelAllowed=(p,id)=>passage?.below(p.batchTable.FLOOR?.[id],p.batchTable.MODEL_NAME?.[id])||['2F','3F','4F','RF'].includes(p.batchTable.FLOOR?.[id])&&/^(?:F0[1-4])(?:PL|CL|FL|WL|DR|FC|MV|WN|WD)/.test(p.batchTable.MODEL_NAME?.[id]||'');
 const kindFor=(model,mat)=>{
  const pbr=mat?.pbrMetallicRoughness;
  if(mat?.alphaMode==='BLEND'||Number(pbr?.baseColorFactor?.[3]??1)<.8)return 'glass';
@@ -94,7 +96,7 @@ function addTriangle(group,vs,model,coords,texture){
  const keys=points.map(p=>p.join(',')),triangle=keys.slice().sort().join('|');
  if(group.triangles.has(triangle)){counters.duplicateTriangles++;return;}
  group.triangles.add(triangle);group.models.add(model);
- group.faces.push({points,coords,texture});sourceBarrier(points,group);
+ group.faces.push({points,coords,texture,model});sourceBarrier(points,group);
  if(texture&&coords.every(Boolean)){
   const src=textureSources.get(texture.key),center=points[0].map((_,i)=>(points[0][i]+points[1][i]+points[2][i])/3);
   src.used++;src.score+=Math.hypot(...cross)/(15+Math.hypot(center[0],center[2]))*(group.kind==='columns'?2:1);
@@ -122,19 +124,31 @@ for(const filename of fs.readdirSync(source).filter(n=>/^B_1_.*\.bin$/.test(n)).
     if(!isModelAllowed(p,id))continue;
     counters.sourceTriangles++;
     const model=p.batchTable.MODEL_NAME[id],floor=p.batchTable.FLOOR[id],td=p.batchTable.TD_ID?.[id],vs=ids.map(j=>enu[j]),local=vs.map(toLocal);
-    if(outside(local)){counters.outsideTriangles++;continue;}
+    const beyond=floor==='1F'||outside(local),restore=passage?.includes(model);
+    if(beyond&&!restore){counters.outsideTriangles++;continue;}
     if(retiredWhole({FLOOR:floor,MODEL_NAME:model,TD_ID:td})){counters.hiddenModelTriangles++;continue;}
     if(retiredTriangle(vs,ids.map(j=>uv?.[j]))){counters.retiredTriangles++;continue;}
-    const group=groupFor(floor,kindFor(model,mat));
+    const group=beyond?null:groupFor(floor,kindFor(model,mat));
     const sourceUV=ids.map(j=>api.transformedUv(textureUV?.[j],texture?.info));
     for(const fragment of visibleFragments(vs)){
-     const polygon=clip(fragment.map(toLocal));
+     const raw=fragment.map(toLocal);
+     // Only the platform side of 1F belongs to this sight line. Keep the
+     // basement and street entrance stairs outside the playable hall.
+     const full=floor==='1F'?clipPolygon(clipPolygon(raw,v=>v[2]-54),v=>v[0]+53.4):raw;
+     if(restore)passage.add(model,full,full.map(point=>interpolateUV(point,local,sourceUV)),textureSources.get(texture?.key));
+     if(beyond)continue;
+     const polygon=clip(full);
      for(let n=1;n<polygon.length-1;n++){const face=[polygon[0],polygon[n],polygon[n+1]];addTriangle(group,face,model,face.map(point=>interpolateUV(point,local,sourceUV)),texture);used=true;}
     }
    }
   }
  }
  if(used)sources.push({tile:filename,sha256:crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')});
+}
+// Keep the walking graph, room version, and collision geometry independent of scenery.
+if(passage){
+ passage.write(groups,process.argv.includes('--check'));
+ process.exit(0);
 }
 // Atlas UVs cannot repeat across neighbouring tiles. Only a triangle that stays
 // within one original repeat cell can be wrapped safely; genuinely tiled faces
