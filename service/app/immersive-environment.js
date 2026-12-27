@@ -1,7 +1,6 @@
 import {zoneEnvironment} from '../src/feedback-core.js';
 import {createStationZoneLighting} from './station-zone-lighting.js';
 export function immersiveEnvironment(C,viewer,post,hooks={}){
- const zones=createStationZoneLighting(C,viewer,hooks);
  let hour=12,requested='auto',effective='outdoor',last='',stage=null;
  const sunPos=()=>{const t=Math.max(0,Math.min(1,(hour-5)/15));return {alt:hour>=5&&hour<=20?Math.sin(t*Math.PI)*1.3:-0.3,az:(60+t*240)*Math.PI/180};};
  const shader=`uniform sampler2D colorTexture;
@@ -39,9 +38,11 @@ export function immersiveEnvironment(C,viewer,post,hooks={}){
   cameraHeading:()=>viewer.camera.heading,cameraPitch:()=>viewer.camera.pitch,
   sunAz:()=>sunPos().az,sunAlt:()=>sunPos().alt
  }}));}catch{post({notice:'하늘 효과를 지원하지 않아 기본 배경으로 표시합니다.'});}
+ // Composite the station horizon over the generic outdoor sky, never vice versa.
+ const zones=createStationZoneLighting(C,viewer,hooks);
  function tick(){const p=viewer.camera.positionCartographic,zone=zones.zoneAtCamera();effective=requested==='auto'?zoneEnvironment(zone,[C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude),p.height]):requested;const key=effective+hour+zone;if(key===last)return;last=key;if(stage)stage.enabled=effective==='outdoor';
   const dayI=Math.max(0.35,0.5+Math.max(0,Math.sin(Math.max(0,Math.min(1,(hour-5)/15))*Math.PI))*0.9);
   viewer.scene.backgroundColor=C.Color.fromCssColorString(effective==='indoor'?'#e3e9e4':'#adcce0');viewer.scene.light=new C.SunLight({intensity:effective==='indoor'?1.55:dayI});viewer.scene.requestRender();post({lighting:effective==='indoor'?(zone==='led'?'사각 LED · 낮은 천장':'주광색 실내'):zone==='daylight'?'시간대 자연채광 · 상부 개방 공간':'시간대 야외 자연채광',environmentBasis:requested!=='auto'?'수동':zone?'3층 바닥 투영·2층 바닥 기반 / 조도는 시각화 추정':'카메라 좌표·근사 공간 경계'});}
  const remove=viewer.scene.preRender.addEventListener(tick);
- return {set(h,e){hour=h;zones.setHour(h);requested=['auto','indoor','outdoor'].includes(e)?e:'auto';last='';tick();},destroy(){remove();zones.destroy();if(stage)viewer.scene.postProcessStages.remove(stage);}};
+ return {set(h,e,instant){hour=h;zones.setHour(h,instant);requested=['auto','indoor','outdoor'].includes(e)?e:'auto';last='';tick();},destroy(){remove();zones.destroy();if(stage)viewer.scene.postProcessStages.remove(stage);}};
 }

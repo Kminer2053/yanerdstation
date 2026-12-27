@@ -1,5 +1,7 @@
 import {seoulSpatialLight} from './seoul-spatial-light.js';
 import {createRenderQuality} from './seoul-render-quality.js';
+import {travelLighting} from '../src/commons-environment.js';
+import {glintStrength} from '../src/station-passage.js';
 import zones from './seoul-lighting-zones.json' with {type:'json'};
 export {zones as SEOUL_LIGHTING_ZONES};
 export function inTriangle(p,t){
@@ -55,12 +57,46 @@ export function createStationZoneLighting(C,viewer,{renderedFloors=()=>['2F'],li
  const ceiling=scene.primitives.add(new C.Primitive({geometryInstances:new C.GeometryInstance({geometry,id:'SEOUL-2F-LED-CEILING'}),appearance:new C.MaterialAppearance({material:ceilingMaterial,materialSupport:C.MaterialAppearance.MaterialSupport.TEXTURED,flat:true,faceForward:false,closed:false,translucent:false,renderState:{cull:{enabled:true,face:C.CullFace.BACK}}}),asynchronous:false,allowPicking:false}));
  const profile=createRenderQuality(viewer,{ready:tilesReady});
  const slope=new C.Cartesian2();
+ const side=new C.Cartesian3(),motion=matchMedia('(prefers-reduced-motion: reduce)');
+ let light,flash=0;
+ function setHour(h,instant=Date.now()){
+  hour=h;
+  light=travelLighting('auto',instant);
+  const p=light.passage;
+  side.x=p.x;side.y=p.power;side.z=p.z;
+ }
+ setHour(hour);
+ // Upload directly to a persistent texture. Replacing a canvas uniform
+ // queues the new sampler a frame after Cesium releases its old one.
+ let drawShadow,shadow,loading=false,lastX,lastZ;
+ function updateShadow(){
+  if(!drawShadow){
+   if(!loading){
+    loading=true;
+    import('./passage-shadow.js').then(module=>{
+     if(destroyed)return;
+     drawShadow=module.drawPassageShadow;
+     scene.requestRender();
+    }).catch(()=>{ /* Retain depth-based contact shadows if the chunk is offline. */ });
+   }
+   return;
+  }
+  if(!stage.ready||(lastX===side.x&&lastZ===side.z))return;
+  const canvas=document.createElement('canvas');canvas.width=768;canvas.height=320;
+  drawShadow(canvas,light.passage);
+  if(shadow)shadow.copyFrom({source:canvas});
+  else shadow=new C.Texture({context:scene.context,source:canvas});
+  lastX=side.x;lastZ=side.z;
+  scene.requestRender();
+ }
  let stage;
  try{stage=scene.postProcessStages.add(new C.PostProcessStage({name:'station-spatial-lighting',uniforms:{
   coverage:canvas.toDataURL(),eyeToLocal:()=>C.Matrix4.multiply(inverse,viewer.camera.inverseViewMatrix,eyeToLocal),
   bounds:new C.Cartesian4(x0,y0,x1-x0,y1-y0),daylight:()=>Math.sqrt(zoneDaylight(hour)),
   sunset:()=>Math.max(0,1-Math.min(Math.abs(hour-18),Math.abs(hour-7))/3),
   night:()=>Math.max(0,1-zoneDaylight(hour)*2.8),
+  passage:()=>side,passageWarmth:()=>light.warmth,passageNight:()=>light.darkness,
+  passageFlash:()=>flash,passageShade:()=>shadow??scene.context.defaultTexture,
   solarSlope:()=>{slope.x=.48+(hour-12)*.054;slope.y=.41+Math.abs(hour-12)*.009;return slope},
   quality:()=>profile.grade
  },fragmentShader:seoulSpatialLight}));}catch{ /* Keep original materials where the depth pass isn't supported. */ }
@@ -72,7 +108,11 @@ export function createStationZoneLighting(C,viewer,{renderedFloors=()=>['2F'],li
   // Keep floor/zone overviews and multi-floor management unobstructed.
   ceiling.show=on2f&&floors.length===1&&localCamera.z<13.65&&localCamera.z>8.4;
   if(stage)stage.enabled=lightingEnabled()&&floors.length>0&&floors.every(f=>f==='2F'||f==='3F');
+  if(!stage?.enabled)return;
+  const x=localCamera.x+4,y=localCamera.z-8.98928,z=60-localCamera.y;
+  flash=on2f&&!motion.matches&&profile.grade>0?glintStrength(x,y,z,light.passage):0;
+  if(on2f&&side.y>0&&z>17&&z<92&&Math.abs(x)<79&&y<32)updateShadow();
  }
  const remove=scene.preRender.addEventListener(update);update();
- return {setHour(h){hour=h;},zoneAtCamera(){C.Matrix4.multiplyByPoint(inverse,viewer.camera.positionWC,localCamera);return stationLightingZone([localCamera.x,localCamera.y,localCamera.z]);},destroy(){destroyed=true;remove();profile.dispose();scene.primitives.remove(ceiling);if(stage)scene.postProcessStages.remove(stage);}};
+ return {setHour,zoneAtCamera(){C.Matrix4.multiplyByPoint(inverse,viewer.camera.positionWC,localCamera);return stationLightingZone([localCamera.x,localCamera.y,localCamera.z]);},destroy(){destroyed=true;remove();shadow?.destroy();profile.dispose();scene.primitives.remove(ceiling);if(stage)scene.postProcessStages.remove(stage);}};
 }

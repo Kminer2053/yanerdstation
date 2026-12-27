@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {explorationEntry,createExplorationEntry,CENTRAL_HALL_POINT} from '../src/exploration-entry.js';
+import {explorationEntry,createExplorationEntry,CENTRAL_HALL_POINT,PASSAGE_POINT} from '../src/exploration-entry.js';
 import {floorExplorePoint} from '../src/feedback-core.js';
 const params=s=>new URLSearchParams(s);
 assert.equal(explorationEntry(params('role=visitor')),null);
@@ -10,6 +10,9 @@ assert.deepEqual(explorationEntry(params('mode=explore')),{place:'hall-center',v
 assert.deepEqual(explorationEntry(params('mode=explore&floor=3F&view=first')),{place:'floor:3F',view:'first'});
 assert.deepEqual(explorationEntry(params('mode=explore&floor=B1&view=bird')),{place:'floor:B1',view:'bird'});
 assert.deepEqual(explorationEntry(params('mode=explore&floor=outside&view=javascript:alert(1)')),{place:'hall-center',view:'third'});
+assert.deepEqual(explorationEntry(params('mode=explore&spot=passage')),{place:'passage',view:'first'});
+assert.equal(explorationEntry(params('mode=explore&spot=passage&role=manager')),null);
+assert.deepEqual(explorationEntry(params('mode=explore&spot=passage&floor=3F')),{place:'floor:3F',view:'third'});
 for(const order of ['catalog-first','scene-first']){
   const gate=createExplorationEntry(params('mode=explore'));let catalog=false,scene=false,starts=0;
   const apply=()=>gate.apply({ready:catalog&&scene,role:'visitor',start:entry=>{starts++;assert.equal(gate.pending,false);assert.equal(entry.view,'third');}});
@@ -20,6 +23,9 @@ for(const order of ['catalog-first','scene-first']){
 const cancelled=createExplorationEntry(params('mode=explore'));cancelled.cancel();assert.equal(cancelled.apply({ready:true,role:'visitor',start:()=>assert.fail('must respect user navigation')}),false);
 const ordinary=createExplorationEntry(params('role=visitor'));assert.equal(ordinary.pending,false);assert.equal(ordinary.apply({ready:true,role:'visitor',start:()=>assert.fail()}),false);
 const graph=JSON.parse(fs.readFileSync(new URL('../public/data/experience/walk-graph.json',import.meta.url),'utf8'));
+const passage=graph.points.findIndex(p=>p[0]==='GRID-2F-3-1');
+assert.deepEqual(graph.points[passage].slice(2,5),[...PASSAGE_POINT]);
+assert(graph.adj[passage].filter(e=>!e[2]).length>=2);
 const point=floorExplorePoint(graph,'2F'),index=graph.points.findIndex(p=>p[1]==='2F'&&p.slice(2,5).every((v,i)=>v===point[i]));
 assert(index>=0);assert(graph.points[index][0].startsWith('GRID-'));assert(graph.adj[index].filter(e=>!e[2]).length>=2);
 const hall=graph.points.findIndex(p=>p[0]==='GRID-2F--2-30');assert.deepEqual(graph.points[hall].slice(2,5),[...CENTRAL_HALL_POINT]);assert.equal(graph.adj[hall].filter(e=>!e[2]).length,8);

@@ -1865,7 +1865,7 @@ function bindEvents() {
     vworld.lightClock = createMapLighting({
       before:ui['floor-list'],
       data:()=>({date:state.date,hour:state.hour}),
-      apply:sun=>{vworld.zoneLighting?.setHour(sun.lightHour);vworld.viewer?.scene.requestRender();},
+      apply:(sun,instant)=>{vworld.zoneLighting?.setHour(sun.lightHour,instant);vworld.viewer?.scene.requestRender();},
       pause:()=>{if(state.playing)togglePlayback();}
     });
     vworld.lightClock.refresh();

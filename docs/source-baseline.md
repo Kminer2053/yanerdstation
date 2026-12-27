@@ -39,6 +39,10 @@ v107에서는 2층 선상통로 측면으로 들어오는 빛과 그림자가 �
 
 통신 응답이 사라져도 기존 접속이 유효하면 같은 자리로 복귀합니다. 기존 접속이 만료된 경우에는 재입장을 시도합니다. `service/`에서 `node tools/test-commons-lounge-client.mjs`와 `node tools/test-seoul-clock.mjs`로 복구 동작과 시간대별 채광을 확인할 수 있습니다.
 
+v108에서는 [원본 3D 서울역 7·8번 타는 곳 앞](https://seoul.yanerdstation.kr/seoul/?mode=explore&spot=passage)에서도 여행체험과 같은 선상통로 원경과 채광을 볼 수 있습니다. 이 링크는 1인칭으로 열리고 모의 유동인구를 숨깁니다. 일반 입장에서는 기존 설정을 유지합니다. 1인칭 화면의 **시간대**에서 아침·한낮·노을·야간을 고르면 7월 자료 시간으로 전환합니다. **자동**을 선택하면 서울의 현재 시각과 일출·일몰에 맞춰 조명이 바뀝니다.
+
+두 화면은 `service/src/station-passage.js`의 하늘·선로·빛 효과와 `service/src/commons-environment.js`의 시간 계산을 공유합니다. 원본 지도는 선상통로에 다가가면 지붕 그림자용 자료만 추가로 읽습니다. 건축 모델을 교체했다면 `service/`에서 `node tools/build-passage-shadow.mjs`로 투영 자료를 다시 만들고 `node tools/build-passage-shadow.mjs --check`와 `node tools/test-station-passage.mjs`를 실행합니다.
+
 ## 두 원격에 변경 반영
 
 GitHub의 `main`을 통합 기준으로 사용합니다. 첫 설정에서 공공 GitLab 원격을 추가합니다.

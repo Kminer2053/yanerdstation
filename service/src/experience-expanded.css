@@ -44,3 +44,16 @@ dialog{border:1px solid #b8cfca;border-radius:15px;padding:0;max-width:760px;wid
   .map-heading .floor-view-choice:not([hidden]) { margin-left:auto; }
   .map-heading .floor-view-choice:not([hidden]) + #mapStatus { display:none; }
 }
+#exploreTime { display:none; }
+body[data-role=visitor][data-map-mode=explore][data-explore-view=first] .map-stage:not(.comparing) #exploreTime {
+  display:block; position:absolute; z-index:6; right:14px; bottom:16px;
+  min-height:44px; border:1px solid #ffffff59; border-radius:11px; padding:7px 10px;
+  font-size:14px; font-weight:600; font-family:inherit; font-variant-numeric:tabular-nums;
+  color:#fff; background:#113a43f2; box-shadow:0 3px 12px #09252c30;
+}
+#exploreTime:focus-visible { outline:3px solid #6ee0c1; outline-offset:2px; }
+@media(max-width:650px) {
+  body.mobile-journey[data-role=visitor][data-map-mode=explore][data-explore-view=first] .map-stage #exploreTime {
+    top:8px; bottom:auto; right:8px; font-size:14px;
+  }
+}

@@ -144,7 +144,7 @@ export function createExperienceScene(C,viewer,hooks){
   // The parent owns the clock for an embedded scene. A directly opened scene
   // has no parent messages, but should follow the same Seoul light throughout.
   const standaloneLight = window.parent===window ? createMapLighting({
-    data:()=>({}),apply:sun=>environmentLayer.set(sun.lightHour,'auto')
+    data:()=>({}),apply:(sun,instant)=>environmentLayer.set(sun.lightHour,'auto',instant)
   }) : null;
   function line(points,color,width=4){const walkMode=mode==='walk'||mode==='explore';return overlay.entities.add({polyline:{positions:points.map(p=>cart(p,walkMode?.08:.3)),width:walkMode?Math.max(2,width-1):width,material:C.Color.fromCssColorString(color).withAlpha(walkMode?.65:1),arcType:C.ArcType.NONE,...(mode==='overview'?{depthFailMaterial:C.Color.fromCssColorString(color).withAlpha(.75)}:{})}})}
   function marker(point,label,color='#087f78'){const depth=mode==='overview'?Infinity:0;overlay.entities.add({position:cart(point,mode==='overview'?.45:.15),point:{pixelSize:mode==='overview'?11:8,color:C.Color.fromCssColorString(color),outlineColor:C.Color.WHITE,outlineWidth:2,disableDepthTestDistance:depth},label:{text:label,font:'bold 13px sans-serif',fillColor:C.Color.WHITE,showBackground:true,backgroundColor:C.Color.fromCssColorString('#102a38').withAlpha(.92),pixelOffset:new C.Cartesian2(0,-24),disableDepthTestDistance:depth}})}
@@ -261,7 +261,8 @@ export function createExperienceScene(C,viewer,hooks){
     endPlay();exploreView=target?.perspective==='third'?'third':target?.perspective==='first'?'first':exploreView;avatarRange=rayLimit=4;rayClock=0;
     mode='explore';overlay.entities.removeAll();drawnFlows=[];playing=false;clearKeys();lookDrag=null;visibleFloors=null;
     free={index:c,x:g[5],y:g[6],h:g[4],position:g.slice(2,5),floor:null,ride:null,links:[],linkKey:null,walked:0,moving:false};
-    heading=openHeading(ix,g[1],g[5],g[6],g[4]);pitch=exploreView==='third'?-.25:-.05;chooseFloor(g[1]);if(exploreView==='third')avatar.load();
+    heading=Number.isFinite(target?.heading)?target.heading:openHeading(ix,g[1],g[5],g[6],g[4]);
+    pitch=exploreView==='third'?-.25:-.05;chooseFloor(g[1]);if(exploreView==='third')avatar.load();
     viewer.scene.screenSpaceCameraController.enableInputs=false;viewer.scene.canvas.style.cursor='grab';viewer.camera.lookAtTransform(C.Matrix4.IDENTITY);viewer.camera.frustum.near=.08;if(viewer.camera.frustum.fov)viewer.camera.frustum.fov=C.Math.toRadians(72);setCamera();
     markerClock=1e9;post({mode,playing,exploreView,notice:exploreView==='third'?'3인칭 · WASD 이동 · 드래그로 시점 · Space 점프 · 1~4 포즈 · Enter 층간 이동':'1인칭 · ↑↓ 걷기 · ←→ 돌기 · A/D 옆걸음 · 드래그로 둘러보기 · Shift 빠르게 · Esc 조망'});crowd.refresh();nearbyConnections();
   }
@@ -344,10 +345,11 @@ export function createExperienceScene(C,viewer,hooks){
     else if(d.action==='seek'&&path){distance=Math.max(0,Math.min(1,Number(d.value)||0))*path.length;setCamera();}
     else if(d.action==='speed')speed=[.8,1.2,2.4,3.6].includes(Number(d.value))?Number(d.value):2.4;
     else if(d.action==='bob')bob=Boolean(d.enabled);
-    else if(d.action==='teleport'){await loadGraph();const p=valid(d.point)?d.point:floorExplorePoint(graph,d.floor);if(p)await startExplore({floor:d.floor,point:p,perspective:d.perspective});else post({error:'이 층에 보행 가능한 지점이 없습니다.'});}
+    else if(d.action==='teleport'){await loadGraph();const p=valid(d.point)?d.point:floorExplorePoint(graph,d.floor);if(p)await startExplore({floor:d.floor,point:p,perspective:d.perspective,heading:d.heading});else post({error:'이 층에 보행 가능한 지점이 없습니다.'});}
     else if(d.action==='lighting'){
       const h=Number(d.lightHour??d.hour);
-      if(Number.isFinite(h))environmentLayer.set(Math.max(0,Math.min(23.999,h)),d.environment);
+      if(Number.isFinite(h))environmentLayer.set(Math.max(0,Math.min(23.999,h)),d.environment,
+        Number.isFinite(d.instant)&&Math.abs(d.instant)<8.64e15?d.instant:Date.now());
     }
     else if(d.action==='flow')showFlow(d);
     else if(d.action==='people')crowd.setEnabled(d.enabled);

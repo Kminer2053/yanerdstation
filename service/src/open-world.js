@@ -1,6 +1,6 @@
 import {esc,int,group} from './experience-core.js';
 import {POSES} from './exploration-play.js';
-import {CENTRAL_HALL_POINT} from './exploration-entry.js';
+import {CENTRAL_HALL_POINT,PASSAGE_POINT} from './exploration-entry.js';
 
 const FLOORS=['B7','B6','B3','B2','B1','1F','2F','3F'];
 const HELP={
@@ -29,6 +29,7 @@ export function createOpenWorld({getContext,post,notify,getCamera,onRoute}){
   const centre=e=>{const g=e.geometry;if(g?.type==='Point')return g.coordinates;const ring=g?.coordinates?.[0];if(!ring?.length)return null;const pts=ring.length>3?ring.slice(0,-1):ring;return [0,1,2].map(k=>pts.reduce((s,p)=>s+(p[k]??0),0)/pts.length);};
   function target(key){
     const {catalog}=getContext();if(!catalog||!key)return null;
+    if(key==='passage')return {floor:'2F',point:[...PASSAGE_POINT],heading:-2.40};
     if(key==='hall-center')return {floor:'2F',point:[...CENTRAL_HALL_POINT]};
     if(key.startsWith('ep:')){const e=catalog.endpoints.find(e=>e.id===key.slice(3));return e?{floor:e.floor,point:centre(e)}:null;}
     if(key.startsWith('floor:'))return {floor:key.slice(6)};
@@ -40,7 +41,7 @@ export function createOpenWorld({getContext,post,notify,getCamera,onRoute}){
     if(!getContext().sceneReady){notify('3D 지도가 준비된 뒤 탐험을 시작할 수 있습니다.');return;}
     const t=target(key);if(!t){notify('탐험할 위치를 찾을 수 없습니다.');return;}
     place=key;$('#explorePlace').value=key;$('#exploreDialog').close();
-    post({action:view==='bird'?'bird':'teleport',perspective:view,floor:t.floor,point:t.point,whole:!t.point});
+    post({action:view==='bird'?'bird':'teleport',perspective:view,floor:t.floor,point:t.point,heading:t.heading,whole:!t.point});
   }
   function setView(next){
     if(!['bird','first','third'].includes(next))return;view=next;markView();if(view!=='first')getCamera()?.stop();
@@ -74,7 +75,7 @@ export function createOpenWorld({getContext,post,notify,getCamera,onRoute}){
   return {
     initialize(){
       const {catalog}=getContext(),points=catalog.facilities.filter(f=>Array.isArray(f.access)||f.reference);
-      $('#explorePlace').innerHTML='<optgroup label="주요 공간"><option value="hall-center">2층 중앙홀 · 2F</option></optgroup><optgroup label="출도착 지점">'+catalog.endpoints.map(e=>'<option value="ep:'+esc(e.id)+'">'+esc(e.name)+' · '+esc(e.floor)+'</option>').join('')+'</optgroup><optgroup label="층 둘러보기">'+FLOORS.map(f=>'<option value="floor:'+f+'">'+f+' 전체</option>').join('')+'</optgroup><optgroup label="시설 앞">'+points.map(f=>'<option value="fac:'+esc(f.id)+'">'+esc(f.name)+' · '+esc(f.floor)+'</option>').join('')+'</optgroup>';
+      $('#explorePlace').innerHTML='<optgroup label="주요 공간"><option value="hall-center">2층 중앙홀 · 2F</option><option value="passage">선상통로 · 7·8번 타는 곳 앞 · 2F</option></optgroup><optgroup label="출도착 지점">'+catalog.endpoints.map(e=>'<option value="ep:'+esc(e.id)+'">'+esc(e.name)+' · '+esc(e.floor)+'</option>').join('')+'</optgroup><optgroup label="층 둘러보기">'+FLOORS.map(f=>'<option value="floor:'+f+'">'+f+' 전체</option>').join('')+'</optgroup><optgroup label="시설 앞">'+points.map(f=>'<option value="fac:'+esc(f.id)+'">'+esc(f.name)+' · '+esc(f.floor)+'</option>').join('')+'</optgroup>';
       $('#exploreEndpoints').innerHTML=catalog.endpoints.map(e=>'<button data-place="ep:'+esc(e.id)+'"><b>'+esc(e.name)+'</b><small>'+esc(e.floor)+'</small></button>').join('');
       $('#exploreFloorStarts').innerHTML=FLOORS.map(f=>'<button data-place="floor:'+f+'"><b>'+f+'</b></button>').join('');
       return points.map(f=>({id:f.id,name:f.name,floor:f.floor,group:group(f),access:Array.isArray(f.access)?f.access:null,reference:f.reference?{lon:f.reference.lon,lat:f.reference.lat,height:f.reference.height,focus:{cameraHeading:f.reference.focus?.cameraHeading}}:null}));

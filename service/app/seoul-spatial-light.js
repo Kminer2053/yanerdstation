@@ -1,3 +1,5 @@
+import {passageBeam,passageLandscape,passageGlow} from '../src/station-passage.js';
+
 // One existing, depth-aware full-screen pass. Work in the same metric frame as
 // Commons: X east, Y up, Z south. Keep photographs and ticket text in scene colour.
 export const seoulSpatialLight=/*glsl*/`
@@ -11,6 +13,9 @@ uniform float sunset;
 uniform float night;
 uniform float quality;
 uniform vec2 solarSlope;
+uniform vec3 passage;
+uniform sampler2D passageShade;
+uniform float passageWarmth,passageNight,passageFlash;
 in vec2 v_textureCoordinates;
 float band(float x,float a,float b,float f){
   return smoothstep(a-f,a+f,x)*(1.-smoothstep(b-f,b+f,x));
@@ -81,8 +86,8 @@ float visibleEdge(vec2 uv){
 }
 // Only nearby geometry can occlude this patch of direct sunlight. Never turn
 // a depth discontinuity or a roof across the hall into a projected silhouette.
-float sunlightContact(vec3 eye){
-  vec3 light=transpose(mat3(eyeToLocal))*vec3(solarSlope.x,-solarSlope.y,1.);
+float sunlightContact(vec3 eye,vec2 slope){
+  vec3 light=transpose(mat3(eyeToLocal))*vec3(slope.x,-slope.y,1.);
   float occluded=0.;
   for(int i=1;i<=5;i++){
     float t=float(i);
@@ -133,11 +138,55 @@ float cloudAt(vec2 p){
   return mix(mix(noiseAt(p),noiseAt(p+vec2(1.,0.)),uv.x),
              mix(noiseAt(p+vec2(0.,1.)),noiseAt(p+1.),uv.x),uv.y);
 }
+float zAt(vec2 uv){
+  float z=texture(depthTexture,uv).r;
+  return z<=.000001||z>=.999999?10000.:-eyePoint(uv,z).z;
+}
+${passageLandscape}
+${passageBeam}
+${passageGlow}
+float throughTruss(vec3 p){
+  vec2 foot=p.xz-p.y*passage.xz;
+  vec2 uv=vec2((foot.x+48.)/96.,(76.-foot.y)/40.);
+  return 1.-texture(passageShade,uv).r;
+}
+vec3 highlight(vec3 cam,vec2 uv,float depth){
+  if(passageFlash<.001||depth<.9)return vec3(0.);
+  vec3 d=vec3(3.82-11.2*passage.x,4.35,78.22)-cam;
+  vec3 eye=transpose(mat3(eyeToLocal))*vec3(d.x,-d.z,d.y);
+  if(eye.z> -2.)return vec3(0.);
+  vec2 o=screenAt(eye);
+  float margin=visibleEdge(o);
+  if(margin<=0.)return vec3(0.);
+  float amount=passageFlash*smoothstep(0.,.12,margin)*smoothstep(.9,4.,depth);
+  amount*=visibleOpening(vec3(o,-eye.z),1./czm_viewport.zw);
+  return openingGlow(uv,o,czm_viewport.z/czm_viewport.w,amount);
+}
+// Commons does its tone mapping after drawing the sky. Only convert the
+// new linear pixels here; the map photographs are already in display space.
+vec3 displaySky(vec3 c){
+  c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
+  return pow(clamp(c,0.,1.),vec3(.45455));
+}
 void main(){
   vec2 uv=v_textureCoordinates;
   vec4 source=texture(colorTexture,uv);
   float z=texture(depthTexture,uv).r;
-  if(z<=.000001||z>=.999999){out_FragColor=source;return;}
+  vec3 cam=localPoint(vec3(0.));
+  float walk=band(cam.y,-.2,10.8,1.2)*band(cam.x,-51.,47.,6.)*band(cam.z,37.,75.,6.);
+  if(z<=.000001||z>=.999999){
+    if(walk>0.){
+      vec3 enuRay=normalize(mat3(eyeToLocal)*eyePoint(uv,.5));
+      vec3 ray=vec3(enuRay.x,enuRay.z,-enuRay.y);
+      float weight=walk*smoothstep(-.46,.04,ray.z);
+      if(weight>0.){
+        vec3 sky=landscape(ray,cam,passageWarmth,passageNight,passage.x,quality>.5);
+        sky+=highlight(cam,uv,10000.);
+        source.rgb=mix(source.rgb,displaySky(sky),weight);
+      }
+    }
+    out_FragColor=source;return;
+  }
   vec3 eye=eyePoint(uv,z),p=localPoint(eye);
   vec3 n=normalize(cross(dFdx(eye),dFdy(eye)));
   vec3 up=vec3(eyeToLocal[0].z,eyeToLocal[1].z,eyeToLocal[2].z);
@@ -145,6 +194,12 @@ void main(){
   vec2 enu=vec2(p.x-4.,60.-p.z);
   vec2 tc=(enu-bounds.xy)/bounds.zw;
   if(any(lessThan(tc,vec2(0.)))||any(greaterThan(tc,vec2(1.)))||p.y<-.25||p.y>23.){
+    // The far steelwork beyond the floor polygon still participates in
+    // the depth test. Avoid clipping the star at the 2F footprint edge.
+    if(p.z>68.&&walk>0.&&passageFlash>.001){
+      vec3 glint=highlight(cam,uv,-eye.z);
+      source.rgb+=(1.-source.rgb)*(1.-exp(-glint*2.))*walk;
+    }
     out_FragColor=source;return;
   }
   vec2 mask=texture(coverage,tc).rg;
@@ -166,9 +221,15 @@ void main(){
   float farField=smoothstep(35.,125.,dist);
   float floorZone=level>.5?max(mask.r,mask.g):mask.g;
   float ground=deck*smoothstep(.82,.98,top)*floorZone;
+  float apron=band(p.z,40.,70.,4.)*band(p.x,-41.,32.,3.)*(1.-farField);
+  vec3 sideColor=mix(vec3(1.,.91,.69),vec3(1.,.51,.19),passageWarmth);
+  vec3 sideDir=transpose(mat3(eyeToLocal))*normalize(vec3(passage.x,-passage.z,1.));
+  float direct=sideBeam(p,.03)*apron;
+  if(direct>.001)direct*=mix(.066,1.,throughTruss(p));
+  if(quality>1.5&&direct>.02&&dist<34.)direct*=sunlightContact(eye,passage.xz);
   if(ground>.01){
     float beam=daylight*(1.-farField)*openHall*windowLight(p,q);
-    if(quality>1.5&&beam>.02&&dist<34.)beam*=sunlightContact(eye);
+    if(quality>1.5&&beam>.02&&dist<34.)beam*=sunlightContact(eye,solarSlope);
     vec2 tile=p.xz/.90;
     float seam=max(ruled(tile.x,.006),ruled(tile.y,.006));
     float fleck=noiseAt(floor(p.xz*120.));
@@ -180,6 +241,12 @@ void main(){
     diffuse+=vec3(.018,.026,.048)*openHall;
     diffuse*=1.+stoneMask*(1.-farField)*(.039*grain+.025*(fleck-.5)-.24*seam);
     diffuse+=sun*beam*(.3+.24*col);
+    if(apron>0.){
+      float spec=pow(max(0.,dot(reflect(normalize(eye),up),sideDir)),42.);
+      diffuse+=sideColor*direct*(.17+.32*col+.18*spec);
+      diffuse+=mix(vec3(.052,.084,.135),vec3(.13,.062,.024),passageWarmth)
+              *apron*smoothstep(42.,63.,p.z)*(1.-passageNight)*(.5+shine);
+    }
     diffuse+=sun*sunset*openHall*.087;
     diffuse+=vec3(.10,.053,.022)*exp(-abs(r-120.)*.3);
     float strip=band(phase,10.,95.,8.)*smoothstep(131.,150.,r);
@@ -197,6 +264,7 @@ void main(){
     vec3 lamp=mix(vec3(.91,.94,1.),vec3(1.,.938,.815),overhead);
     vec3 shaded=col*lamp*(.91+.14*relief+.085*top)*indirect;
     shaded+=sun*daylight*openHall*.18*windowLight(p,q);
+    shaded+=sideColor*direct*(.08+.31*max(0.,dot(n,sideDir)));
     col=mix(col,shaded,neutral*(1.-farField*.3));
     if(p.y>9.52&&p.y<20.21&&hall>.2&&abs(top)<.25&&r>149.3&&r<154.2){
       float pane=smoothstep(.24,.51,source.g)*(1.-smoothstep(.17,.33,chroma));
@@ -230,6 +298,20 @@ void main(){
   float ledFront=band(p.y,3.86,9.76,.06)*step(143.,r)*(1.-step(.54,abs(top)));
   float sidePanel=band(p.x,1.23,2.35,.16)*band(p.z,14.,33.,.12)*band(p.y,3.52,6.29,.12);
   float keep=max(max(ledFront,sidePanel),smoothstep(.25,.48,chroma)*.94);
+  if(walk>0.&&apron>0.&&quality>1.5&&passage.y>0.&&dist>2.){
+    vec3 ray=(p-cam)/dist;
+    float lengthM=min(dist,24.),scatter=0.;
+    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+    for(int i=0;i<6;i++){
+      vec3 at=cam+ray*((float(i)+jitter)*(lengthM/6.));
+      scatter+=sideBeam(at,.23)*throughTruss(at);
+    }
+    col+=sideColor*scatter*(lengthM/6.)*.009*apron*walk;
+  }
+  if(walk>0.&&passageFlash>.001){
+    vec3 glint=highlight(cam,uv,-eye.z);
+    col+=(1.-col)*(1.-exp(-glint*2.))*walk;
+  }
   col=mix(col,source.rgb,keep);
   out_FragColor=vec4(clamp(col,0.,1.),source.a);
 }`;

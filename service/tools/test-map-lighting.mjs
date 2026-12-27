@@ -20,12 +20,13 @@ globalThis.setTimeout = (fn, delay) => {
 };
 globalThis.clearTimeout = task => timers.delete(task);
 const data = {date:'2026-07-18', hour:12, analysis:false};
-let button, current, pauses = 0;
+let button, current, instant, pauses = 0;
 const clock = createMapLighting({
   before:{before(control){ button=control; }},
-  data:()=>data, apply:sun=>{current=sun;}, pause:()=>pauses++
+  data:()=>data, apply:(sun,t)=>{current=sun;instant=t;}, pause:()=>pauses++
 });
 clock.refresh();
+assert.equal(instant,now);
 assert.equal(label.textContent,'17:08 · 노을');
 assert.equal(button['aria-pressed'],'true');
 assert.equal(data.hour,12);
@@ -46,11 +47,13 @@ assert.equal(current.time,'18:09');
 data.hour = 18.15;
 clock.followData();
 assert.deepEqual(current,stationSun(Date.parse('2026-07-18T18:09:00+09:00')));
+assert.equal(instant,Date.parse('2026-07-18T18:09:00+09:00'));
 assert.equal(button['aria-pressed'],'false');
 assert.equal(timers.size,0);
 window.dispatchEvent(new Event('pageshow'));
 assert.equal(timers.size,0);
 button.onclick();
+assert.equal(instant,now);
 assert.equal(pauses,1);
 assert.equal(data.hour,18.15);
 assert.equal(current.label,'야간');
@@ -64,6 +67,14 @@ data.analysis = false;
 clock.refresh();
 assert(!button.hidden);
 assert.equal(current.time,'18:09');
+assert.equal(timers.size,1);
+data.hour=8.5;
+clock.followData();
+assert.equal(current.time,'08:30');
+assert.equal(instant,Date.parse('2026-07-18T08:30:00+09:00'));
+clock.followNow();
+assert.equal(instant,now);
+assert.equal(button['aria-pressed'],'true');
 assert.equal(timers.size,1);
 clock.destroy();
 window.dispatchEvent(new Event('pageshow'));

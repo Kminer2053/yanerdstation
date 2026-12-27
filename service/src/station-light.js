@@ -1,3 +1,4 @@
+import {glintStrength} from './station-passage.js';
 import {createConcourse} from './commons-concourse.js';
 import {createWindowLight} from './commons-window-light.js';
 import {optics} from './commons-optics.js';
@@ -35,11 +36,8 @@ export function createLight(ctx, initialLow=false){
   function projectOpening(passage,enabled){
     spark.value=0;
     const eye=camera.position;
-    if(!enabled||!passage.power||eye.z<42||eye.z>=64||eye.y>9)return;
-    const dx=eye.x-3.82,dz=64-eye.z;
-    const offset=Math.atan2(dx,dz)-passage.x*.55;
-    const glancing=Math.exp(-offset*offset*3.4);
-    if(glancing<.01)return;
+    const amount=enabled?glintStrength(eye.x,eye.y,eye.z,passage):0;
+    if(!amount)return;
     // Project onto the far side of the opening so the depth test includes
     // the full truss and its signs, even from eye level.
     glint.set(3.82-11.2*passage.x,4.35,78.22).applyMatrix4(camera.matrixWorldInverse);
@@ -50,8 +48,7 @@ export function createLight(ctx, initialLow=false){
     const smooth=(value,lo,hi)=>{const t=Math.max(0,Math.min(1,(value-lo)/(hi-lo)));return t*t*(3-2*t)};
     const inView=1-smooth(Math.max(Math.abs(glint.x),Math.abs(glint.y)),.76,1);
     glint.set(glint.x*.5+.5,glint.y*.5+.5,distance);
-    spark.value=passage.power*inView*smooth(dz,1.5,4)*(1-smooth(dz,14,22))
-      *(.19*glancing+.81*Math.exp(-offset*offset*78));
+    spark.value=amount*inView;
   }
   quad.frustumCulled=false;finalScene.add(quad);
   let mainRT=null,mirrorRT=null,lastMask='',isOn=false,dim=initialLow,lastMirror=-10;

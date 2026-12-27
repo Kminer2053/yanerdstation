@@ -1,3 +1,4 @@
+import {passageBeam} from './station-passage.js';
 // Metres in the station's local coordinate frame. The outer window wall follows
 // an arc, centred behind the shops, so the light pattern bends along the hall.
 import * as T from 'three';
@@ -35,12 +36,7 @@ vec2 radial(vec3 p){return p.xz+vec2(10.3,118.);}
 vec3 lightDirection(vec3 p){
   return normalize(p.z>39.6?vec3(passage.x,1.,passage.z):sunVector);
 }
-float sideBeam(vec3 p,float softness){
-  // A ray must clear the underside of the end of the actual canopy.
-  float height=p.y+(78.22-p.z)/max(.01,passage.z);
-  float edge=1.-smoothstep(10.98-softness,11.33+softness,height);
-  return edge*passage.y*band(p.z,40.,69.,1.1)*band(p.x,-41.,32.,2.);
-}
+${passageBeam}
 float beam(vec3 p,float softness) {
   if(p.z>39.6)return sideBeam(p,softness);
   vec2 q=radial(p);

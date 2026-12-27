@@ -22,8 +22,9 @@ export function createMapLighting({before, data, apply, pause}) {
     const {date, hour, analysis} = data();
     const current = automatic && !analysis;
     const now = Date.now();
-    const sun = stationSun(current ? now :
-      Date.parse(date + 'T00:00:00+09:00') + Math.round(hour * 3600000));
+    const instant = current ? now :
+      Date.parse(date + 'T00:00:00+09:00') + Math.round(hour * 3600000);
+    const sun = stationSun(instant);
     const status = analysis ? 'analysis' : current ? sun.time : 'sample';
     if (button && lastStatus !== status) {
       lastStatus = status;
@@ -32,7 +33,7 @@ export function createMapLighting({before, data, apply, pause}) {
       button.title = current ? '자료 시간에 맞춰 조명 보기' : '현재 서울 시각에 맞춰 조명 보기';
       button.querySelector('small').textContent = current ? sun.time + ' · ' + sun.label : '자료 시간 적용';
     }
-    apply(sun);
+    apply(sun, instant, current);
     if (current && !document.hidden) timer = setTimeout(refresh, 60000 - now % 60000);
   }
   function visibility() {
@@ -43,6 +44,11 @@ export function createMapLighting({before, data, apply, pause}) {
   window.addEventListener('pageshow', visibility);
   return {
     refresh,
+    followNow() {
+      automatic = true;
+      pause?.();
+      refresh();
+    },
     followData() {
       if (!data().analysis) automatic = false;
       refresh();
